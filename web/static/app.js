@@ -668,8 +668,10 @@ function renderThermal() {
     btn = "Resume";
   } else if (ph === "stop_failed") {
     title = `Couldn't stop ${name} for heat at ${temp}, ${at}`;
-    body = `${rule} The standby command failed, so the miner may still be running hot. Check it now and unplug it if it's still hot. ${esc(APP)} won't keep retrying.`;
-    btn = "Resume monitoring";
+    body = T.no_standby
+      ? `${rule} This miner's firmware doesn't support standby, so it's still running${prev && prev !== "Low" ? " on Low" : ""}. Check it now and unplug it if it's still hot.`
+      : `${rule} The standby command failed, so the miner may still be running hot. Check it now and unplug it if it's still hot. ${esc(APP)} won't keep retrying.`;
+    btn = T.no_standby && prev && prev !== "Low" ? "Restore " + prev : "Resume monitoring";
   } else if (ph === "throttled") {
     tone = "warn"; icon = "thermometer";
     title = `Lowered to Low for heat at ${temp}, ${at}`;
@@ -2319,7 +2321,7 @@ function thermSetUI() {
     <p class="fine" style="margin:6px 0 0">Lower must be below Standby, and Standby can't be above Instant. Missing or broken sensor readings (like −273 °C) are ignored.</p>
     <div class="au-row"><span class="grow"></span><button type="button" class="btn accent sm" id="thSave"${dis}>Save thresholds</button></div>
     <div class="set-meta">${ic("info", "sm")}<span>This miner: <span class="pill ${st[0]}"><span class="dot"></span>${st[1]}</span>${ph !== "normal" && isNum(T.temp_c) ? ` at ${fmt(T.temp_c, 0)} °C, ${esc(heatTime(T.at))}` : ""}. Each action is kept in Alerts; its notification switch is <a class="link" href="#/settings?alerts">Thermal shutoff</a>.</span></div>
-    <p class="fine" style="margin:8px 0 0">Sends Canaan's <span class="mono">ascset workmode</span> (Low) and <span class="mono">softoff</span> (standby) commands, and <span class="mono">softon</span> when you resume. Each command is tried 3 times; if standby still fails you get a “couldn't stop” alert. The miner's own overheat protection stays on too.</p>`;
+    <p class="fine" style="margin:8px 0 0">Sends Canaan's <span class="mono">ascset workmode</span> (Low) and <span class="mono">softoff</span> (standby) commands, and <span class="mono">softon</span> when you resume. Each command is tried 3 times; if standby still fails you get a “couldn't stop” alert. Some firmware (Nano 3S 25061101) doesn't support standby: then it alerts at once and doesn't retry. The miner's own overheat protection stays on too.</p>`;
   const put = async (body, msg) => { try { S.therm = await api("/api/thermal", { method: "POST", body: { miner: S.miner.id, ...body } }); toast(msg); } catch (e) { toast(e.message, "bad"); } thermSetUI(); };
   const sws = $("#thSw"); if (sws) sws.onclick = async () => {
     if (T.enabled && !await confirmDialog("Turn off the thermal shutoff?", `${esc(APP)} will stop stepping in when a chip gets too hot. The miner's own overheat protection still works.`, "Turn off")) return;

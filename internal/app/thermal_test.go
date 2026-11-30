@@ -20,11 +20,12 @@ import (
 
 // fakeCtl records every command and can be told to fail.
 type fakeCtl struct {
-	mu    sync.Mutex
-	sent  []string
-	fail  int // fail this many commands, then succeed
-	level int
-	soft  bool
+	mu     sync.Mutex
+	sent   []string
+	fail   int // fail this many commands, then succeed
+	level  int
+	soft   bool
+	noSoft bool // firmware without softoff/softon
 }
 
 func (f *fakeCtl) res(sent string) (cgminer.Result, error) {
@@ -51,7 +52,18 @@ func (f *fakeCtl) SetPool(string, string, int, string, string, string) (cgminer.
 	return f.res("setpool")
 }
 func (f *fakeCtl) Reboot() (cgminer.Result, error) { return f.res("reboot") }
+
+// unknown is the real reply from Nano 3S firmware 25061101_97e23a6.
+func (f *fakeCtl) unknown(sent, opt string) (cgminer.Result, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.sent = append(f.sent, sent)
+	return cgminer.Result{Sent: sent, Status: "E", Message: "ASC 0 set failed: Unknown option: " + opt}, nil
+}
 func (f *fakeCtl) SoftOff(at int64) (cgminer.Result, error) {
+	if f.noSoft {
+		return f.unknown(fmt.Sprintf("softoff %d", at), "softoff")
+	}
 	r, err := f.res(fmt.Sprintf("softoff %d", at))
 	if r.OK {
 		f.soft = true
@@ -59,6 +71,9 @@ func (f *fakeCtl) SoftOff(at int64) (cgminer.Result, error) {
 	return r, err
 }
 func (f *fakeCtl) SoftOn(at int64) (cgminer.Result, error) {
+	if f.noSoft {
+		return f.unknown(fmt.Sprintf("softon %d", at), "softon")
+	}
 	r, err := f.res(fmt.Sprintf("softon %d", at))
 	if r.OK {
 		f.soft = false
@@ -556,5 +571,61 @@ func TestThermalHTTP(t *testing.T) {
 	r, out = admin.do("GET", "/api/live?miner=n3s", "")
 	if tv, _ := out["thermal"].(map[string]any); r.StatusCode != 200 || tv == nil || tv["phase"] != PhaseWaking {
 		t.Fatalf("live thermal: %v", out["thermal"])
+	}
+}
+
+// Real Nano 3S firmware 25061101 answers softoff with "Unknown option":
+// one attempt only, a clear alert, and Resume sends no softon.
+func TestThermalStandbyUnsupportedFirmware(t *testing.T) {
+	// Instant standby from normal: the speed was never changed.
+	r := newThermRig(t, "a")
+	r.ctl["a"].noSoft, r.ctl["a"].level = true, 1
+	r.feed("a", 5, 89)
+	if got := r.ctl["a"].log(); len(got) != 1 || !strings.HasPrefix(got[0], "softoff ") {
+		t.Fatalf("want exactly one softoff, got %v", got)
+	}
+	v := r.th.View("a", nil)
+	if v["phase"] != PhaseStopFailed || v["no_standby"] != true || v["prev_level"] != nil {
+		t.Fatalf("%+v", v)
+	}
+	al := r.alerts()
+	if len(al) != 1 || !strings.Contains(al[0].Title, "Couldn't stop") || !strings.Contains(al[0].Body, "doesn't support standby") || !strings.Contains(al[0].Body, "Unknown option: softoff") {
+		t.Fatalf("%+v", al)
+	}
+	r.feed("a", 5, 90, 91, 90, 90, 90, 90, 90, 90)
+	if len(r.ctl["a"].log()) != 1 {
+		t.Fatalf("must not loop: %v", r.ctl["a"].log())
+	}
+	if _, err := r.th.Resume("a", "Nano a"); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.ctl["a"].log(); len(got) != 1 {
+		t.Fatalf("resume must not send softon or change the speed: %v", got)
+	}
+	if r.phase("a") != PhaseNormal || r.th.View("a", nil)["no_standby"] != nil {
+		t.Fatal(r.th.View("a", nil))
+	}
+
+	// Throttled first (High -> Low), then standby refused: Resume restores High, no softon.
+	r = newThermRig(t, "b")
+	r.ctl["b"].noSoft = true
+	r.feed("b", 5, 81, 81, 81, 81, 81, 81, 81) // 30 s -> Low
+	if r.phase("b") != PhaseThrottled || r.ctl["b"].level != 0 {
+		t.Fatal(r.phase("b"), r.ctl["b"].log())
+	}
+	r.feed("b", 5, 89)
+	v = r.th.View("b", nil)
+	if v["phase"] != PhaseStopFailed || v["no_standby"] != true || v["prev_name"] != "High" {
+		t.Fatalf("%+v", v)
+	}
+	if _, err := r.th.Resume("b", "Nano b"); err != nil {
+		t.Fatal(err)
+	}
+	got := r.ctl["b"].log()
+	if len(got) != 3 || got[0] != "workmode 0" || !strings.HasPrefix(got[1], "softoff ") || got[2] != "workmode 2" {
+		t.Fatalf("%v", got)
+	}
+	if r.phase("b") != PhaseNormal || r.ctl["b"].level != 2 {
+		t.Fatal(r.phase("b"))
 	}
 }

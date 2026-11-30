@@ -45,7 +45,7 @@ func TestStandbyAgainstSimulator(t *testing.T) {
 	}
 	defer ln.Close()
 	addr := ln.Addr().String()
-	// A time that isn't in the future is refused, like the real firmware.
+	// A time that isn't in the future is refused, as reported for the Avalon Q.
 	if res, err := SoftOff(addr, time.Now().Unix()-1); err != nil || res.OK || !strings.Contains(res.Message, "too short") {
 		t.Fatalf("past softoff: %+v %v", res, err)
 	}
@@ -79,5 +79,20 @@ func TestStandbyAgainstSimulator(t *testing.T) {
 	}
 	if res, err := SetWorkMode(addr, 2); err != nil || !res.OK {
 		t.Fatalf("workmode after wake: %+v %v", res, err)
+	}
+}
+
+func TestSoftOffUnknownOptionSim(t *testing.T) {
+	m := sim.New()
+	m.Nano3S, m.NoSoft = true, true
+	ln, err := m.Listen("127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	addr := ln.Addr().String()
+	res, err := SoftOff(addr, time.Now().Unix()+SoftLead)
+	if err != nil || res.OK || res.Status != "E" || res.Message != "ASC 0 set failed: Unknown option: softoff" {
+		t.Fatalf("%+v %v", res, err)
 	}
 }

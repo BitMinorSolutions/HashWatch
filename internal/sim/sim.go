@@ -76,6 +76,7 @@ type Miner struct {
 	glitchN   int
 	glitchV   float64
 	failN     int
+	NoSoft    bool // firmware without softoff/softon (Nano 3S 25061101): "Unknown option"
 	Standby   bool
 	softOffAt time.Time
 	softOnAt  time.Time
@@ -389,6 +390,10 @@ func (m *Miner) reply(cmd, param string) string {
 			m.failN--
 			return status("E", 120, "ASC 0 set failed: simulated failure") + `,"id":1}`
 		}
+		if len(p) >= 2 && p[0] == "0" && (p[1] == "softoff" || p[1] == "softon") && m.NoSoft {
+			// Real reply from a Nano 3S on firmware 25061101_97e23a6 (2026-11-30).
+			return status("E", 120, "ASC 0 set failed: Unknown option: "+p[1]) + `,"id":1}`
+		}
 		if len(p) == 3 && p[0] == "0" && (p[1] == "softoff" || p[1] == "softon") && strings.HasPrefix(p[2], "1:") {
 			ts, err := strconv.ParseInt(strings.TrimPrefix(p[2], "1:"), 10, 64)
 			if err != nil {
@@ -500,6 +505,7 @@ func (m *Miner) Log() []string {
 //	GET /ramp?c=0.5         temperature rises c °C per second from now (c=0 stops)
 //	GET /glitch?n=3&v=-273  the next n readings report v (a broken sensor)
 //	GET /fail?n=3           the next n ascset commands fail
+//	GET /nosoft?on=1        answer softoff/softon with "Unknown option" (firmware 25061101)
 //
 // SetElapsed pretends the miner has been up for sec seconds (tests: a reboot is a drop).
 func (m *Miner) SetElapsed(sec int) {
@@ -640,6 +646,12 @@ func (m *Miner) Admin(addr string) error {
 		fmt.Fprintln(w, "ok")
 	})
 	mux.HandleFunc("/fail", func(w http.ResponseWriter, r *http.Request) { m.FailNext(int(fq(r, "n"))); fmt.Fprintln(w, "ok") })
+	mux.HandleFunc("/nosoft", func(w http.ResponseWriter, r *http.Request) {
+		m.mu.Lock()
+		m.NoSoft = r.URL.Query().Get("on") != "0"
+		m.mu.Unlock()
+		fmt.Fprintln(w, "ok")
+	})
 	mux.HandleFunc("/state", func(w http.ResponseWriter, r *http.Request) {
 		m.mu.Lock()
 		defer m.mu.Unlock()

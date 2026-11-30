@@ -82,6 +82,7 @@ type thermState struct {
 	At        int64    `json:"at,omitempty"`         // when it throttled / stopped
 	TempC     float64  `json:"temp_c,omitempty"`     // hottest chip at that moment
 	Why       string   `json:"why,omitempty"`
+	NoStandby bool     `json:"no_standby,omitempty"` // standby was refused as an unknown command (firmware without softoff)
 	WakeAt    int64    `json:"wake_at,omitempty"`
 	Actions   []Action `json:"actions,omitempty"`
 
@@ -182,12 +183,20 @@ func (t *Thermal) try(id, what string, do func(source.Controller) (cgminer.Resul
 		} else {
 			res, err = t.Send(id, do)
 		}
-		if err == nil && !res.OK {
+		switch {
+		case !res.OK && unsupportedMsg(res.Message):
+			// The poller already turns !OK into an error; keep the reason.
+			err = fmt.Errorf("%w (%s)", ErrCmdUnsupported, res.Message)
+		case err == nil && !res.OK:
 			err = fmt.Errorf("the miner refused it: %s", res.Message)
 		}
 		log.Printf("thermal %s: %s attempt %d/%d: sent %q -> ok=%v status=%s msg=%q err=%v", id, what, i, tries, res.Sent, res.OK, res.Status, res.Message, err)
 		if err == nil {
 			return nil
+		}
+		if errors.Is(err, ErrCmdUnsupported) {
+			log.Printf("thermal %s: %s: the firmware doesn't know this command; not retrying", id, what)
+			return err
 		}
 	}
 	return err
@@ -274,8 +283,16 @@ func (t *Thermal) Observe(id, name string, snap *model.Snapshot) {
 				t.act(s, "standby", "Standby: the hottest chip "+rule, nil)
 				t.alert(id, name, "bad", fmt.Sprintf("Stopped %s for heat at %.0f °C", name, temp),
 					fmt.Sprintf("The hottest chip %s, so %s put the miner in standby. It stays off until you press Resume on the dashboard.", rule, AppName))
+			} else if errors.Is(err, ErrCmdUnsupported) {
+				s.Phase, s.NoStandby = PhaseStopFailed, true
+				if s.PrevLevel != nil && *s.PrevLevel == level {
+					s.PrevLevel = nil // HashWatch never changed its speed; Resume just watches again
+				}
+				t.act(s, "standby", fmt.Sprintf("Standby isn't supported by this miner's firmware (hottest chip %.0f °C)", temp), err)
+				t.alert(id, name, "bad", "Couldn't stop "+name,
+					fmt.Sprintf("The hottest chip %s, but this miner's firmware doesn't support standby (it answered %q), so it's still running. Check the miner now and unplug it if it's still hot.", rule, strings.TrimPrefix(err.Error(), ErrCmdUnsupported.Error()+" ")))
 			} else {
-				s.Phase = PhaseStopFailed
+				s.Phase, s.NoStandby = PhaseStopFailed, false
 				t.act(s, "standby", fmt.Sprintf("Standby failed after %d tries (hottest chip %.0f °C)", max(1, t.Tries), temp), err)
 				t.alert(id, name, "bad", "Couldn't stop "+name,
 					fmt.Sprintf("The hottest chip %s, but standby failed %d times (%v). Check the miner now and unplug it if it's still hot. %s won't keep retrying.", rule, max(1, t.Tries), err, AppName))
@@ -388,6 +405,14 @@ func (t *Thermal) Observe(id, name string, snap *model.Snapshot) {
 // ErrNothingToResume is returned when the miner isn't throttled or stopped.
 var ErrNothingToResume = errors.New("this miner isn't stopped or throttled for heat")
 
+// ErrCmdUnsupported means the miner answered "Unknown option" (e.g. Nano 3S
+// firmware 25061101 for softoff): retrying can't help, so try() stops at once.
+var ErrCmdUnsupported = errors.New("the miner's firmware doesn't support this command")
+
+func unsupportedMsg(msg string) bool {
+	return strings.Contains(strings.ToLower(msg), "unknown option")
+}
+
 // Resume is the owner's manual resume: Restore after a throttle (the previous
 // work speed), or wake from standby (softon), with the previous speed put back
 // once the miner is up. It runs inline and returns the outcome.
@@ -398,7 +423,7 @@ func (t *Thermal) Resume(id, name string) (string, error) {
 		t.mu.Unlock()
 		return "", errors.New("a thermal command is still being sent; try again in a few seconds")
 	}
-	phase, prev := s.Phase, s.PrevLevel
+	phase, prev, noStandby := s.Phase, s.PrevLevel, s.NoStandby
 	if phase == PhaseNormal {
 		t.mu.Unlock()
 		return "", ErrNothingToResume
@@ -407,7 +432,10 @@ func (t *Thermal) Resume(id, name string) (string, error) {
 	t.mu.Unlock()
 	finish := func() { t.mu.Lock(); s.busy = false; t.save(); t.mu.Unlock() }
 	defer finish()
-	if phase == PhaseThrottled {
+	// Throttled, or standby was refused as unknown (the miner never stopped,
+	// so softon would only fail the same way): restore the speed if HashWatch
+	// lowered it, then watch again.
+	if phase == PhaseThrottled || (phase == PhaseStopFailed && noStandby) {
 		lbl := levelLabel(prev)
 		if prev != nil && *prev > 0 && *prev <= 2 {
 			l := *prev
@@ -434,7 +462,7 @@ func (t *Thermal) Resume(id, name string) (string, error) {
 		}
 		t.act(s, "resume", msg+" (Restore pressed)", nil)
 		t.alert(id, name, "good", name+": "+msg, "You pressed Restore. Heat monitoring continues as before.")
-		s.Phase, s.PrevLevel, s.At, s.TempC, s.Why, s.WakeAt = PhaseNormal, nil, 0, 0, "", 0
+		s.Phase, s.PrevLevel, s.At, s.TempC, s.Why, s.WakeAt, s.NoStandby = PhaseNormal, nil, 0, 0, "", 0, false
 		s.w.Reset()
 		return msg, nil
 	}
@@ -450,7 +478,7 @@ func (t *Thermal) Resume(id, name string) (string, error) {
 		return "", fmt.Errorf("couldn't wake the miner: %v", err)
 	}
 	s.w.Reset()
-	s.At, s.TempC, s.Why, s.restoreN = 0, 0, "", 0
+	s.At, s.TempC, s.Why, s.restoreN, s.NoStandby = 0, 0, "", 0, false
 	msg := "Woke it from standby"
 	if lbl := levelLabel(prev); prev != nil && *prev > 0 {
 		s.Phase = PhaseWaking
@@ -484,6 +512,9 @@ func (t *Thermal) View(id string, snap *model.Snapshot) map[string]any {
 	out["phase"], out["busy"] = s.Phase, s.busy
 	if s.Phase != PhaseNormal {
 		out["at"], out["temp_c"], out["why"] = s.At, s.TempC, s.Why
+		if s.NoStandby {
+			out["no_standby"] = true
+		}
 		if s.PrevLevel != nil {
 			out["prev_level"], out["prev_name"] = *s.PrevLevel, levelLabel(s.PrevLevel)
 		}
