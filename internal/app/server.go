@@ -43,11 +43,12 @@ type Server struct {
 	ShowWindow func()           // native shells: bring the window forward (second launch)
 	Pi         *PiLink          // macOS app only: "Connect to my Pi" (nil = off)
 
-	Net    *netdata.Fetcher // public network data (difficulty, blocks, price); nil = off
-	Stats  *Stats           // lottery stats, badges, summaries
-	Auto   *Automations     // schedule, light effects
-	Fan    *FanSync         // re-applies a persisted Cooler fan speed
-	Update *update.Runner   // OTA for the Pi service; never talks to a miner
+	Net     *netdata.Fetcher // public network data (difficulty, blocks, price); nil = off
+	Stats   *Stats           // lottery stats, badges, summaries
+	Auto    *Automations     // schedule, light effects
+	Fan     *FanSync         // re-applies a persisted Cooler fan speed
+	Thermal *Thermal         // automatic thermal shutoff
+	Update  *update.Runner   // OTA for the Pi service; never talks to a miner
 
 	mu       sync.Mutex
 	pwMu     sync.Mutex // serializes password changes so only one first-time set can win
@@ -130,6 +131,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/control/fan", s.auth(s.mutating(s.ctlFan)))
 	mux.HandleFunc("POST /api/control/pool", s.auth(s.admin(s.ctlPool)))
 	mux.HandleFunc("POST /api/control/reboot", s.auth(s.admin(s.ctlReboot)))
+	mux.HandleFunc("GET /api/thermal", s.auth(s.thermalGet))
+	mux.HandleFunc("POST /api/thermal", s.auth(s.admin(s.thermalSet)))
+	mux.HandleFunc("POST /api/thermal/resume", s.auth(s.mutating(s.thermalResume)))
 	s.handler = s.csrfWrap(secHeaders(mux))
 	s.mu.Unlock()
 	return s.handler
@@ -395,6 +399,9 @@ func (s *Server) live(w http.ResponseWriter, r *http.Request) {
 		out["remote"] = s.remoteBrief()
 	}
 	out["fan"] = s.fanView(id, v.Latest)
+	if s.Thermal != nil {
+		out["thermal"] = s.Thermal.View(id, v.Latest)
+	}
 	mineSince := since
 	if mineSince > 0 {
 		mineSince -= 120 // last-share times can precede the poll timestamp

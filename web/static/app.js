@@ -497,6 +497,7 @@ async function refresh(full) {
     if (tok !== S.liveTok) return;
     S.err = null; S.can = !!r.can_control; if (r.remote) { S.remote = r.remote; S.state.local_viewer = r.local_viewer; }
     if (r.fan) S.liveFan = r.fan;
+    S.thermal = r.thermal || null; renderThermal();
     if (r.mining) {
       const hits = r.mining.hits || [];
       if (full || !S.hits) S.hits = hits.slice();
@@ -645,6 +646,63 @@ function renderAlert() {
   el.hidden = false;
   el.className = "dash-alert on " + worst;
   el.innerHTML = items.map(n => `<div class="notice ${n.cls}"><div class="ic">${ic(n.icon, "sm")}</div><div><b>${esc(n.title)}</b>${n.sub ? `<span>${esc(n.sub)}</span>` : ""}</div></div>`).join("");
+}
+/* Thermal shutoff banner: throttled / stopped for heat, with the owner's manual Resume. */
+function heatTime(u) {
+  if (!u) return "";
+  const d = new Date(u * 1000), t = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  return d.toDateString() === new Date().toDateString() ? t : d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + ", " + t;
+}
+function renderThermal() {
+  const el = $("#dashThermal"); if (!el) return;
+  const T = S.thermal, ph = T && T.phase;
+  if (!T || !ph || ph === "normal") { el.hidden = true; el.innerHTML = ""; el.className = "dash-thermal"; el.dataset.k = ""; return; }
+  const name = esc(minerTitle()), temp = isNum(T.temp_c) ? fmt(T.temp_c, 0) + " °C" : "", at = heatTime(T.at), prev = T.prev_name || "";
+  const rule = T.why === "instant" ? `The hottest chip hit ${temp}, at or above the ${fmt(T.instant_c, 0)} °C instant limit.`
+    : ph === "throttled" ? `The hottest chip stayed at or above ${fmt(T.throttle_c, 0)} °C for ${T.hold_s || 30} s.`
+    : `The hottest chip stayed at or above ${fmt(T.standby_c, 0)} °C for ${T.hold_s || 30} s.`;
+  let tone = "bad", icon = "flame", title = "", body = "", btn = "";
+  if (ph === "stopped") {
+    title = `Stopped for heat at ${temp}, ${at}`;
+    body = `${rule} ${esc(APP)} put ${name} in standby, so it isn't hashing. It stays off until you resume it. Check the fan and airflow first.`;
+    btn = "Resume";
+  } else if (ph === "stop_failed") {
+    title = `Couldn't stop ${name} for heat at ${temp}, ${at}`;
+    body = `${rule} The standby command failed, so the miner may still be running hot. Check it now and unplug it if it's still hot. ${esc(APP)} won't keep retrying.`;
+    btn = "Resume monitoring";
+  } else if (ph === "throttled") {
+    tone = "warn"; icon = "thermometer";
+    title = `Lowered to Low for heat at ${temp}, ${at}`;
+    body = `${rule} ${prev && prev !== "Low" ? `It was on ${esc(prev)}. ` : ""}It stays on Low until you restore it. At ${fmt(T.standby_c, 0)} °C for ${T.hold_s || 30} s, or ${fmt(T.instant_c, 0)} °C at once, ${esc(APP)} puts it in standby.`;
+    btn = prev && prev !== "Low" ? "Restore " + prev : "Restore";
+  } else if (ph === "waking") {
+    tone = "info"; icon = "power";
+    title = `Waking ${name} from standby`;
+    body = `${prev ? `The work speed goes back to ${esc(prev)}` : "Normal monitoring resumes"}${T.wake_at ? ` at about ${esc(heatTime(T.wake_at))}` : " shortly"}. Heat monitoring is on.`;
+  }
+  const can = S.can && !isView() && !(S.state && S.state.locked);
+  const html = `<div class="th-ic">${ic(icon)}</div><div class="th-body"><div class="th-k">Thermal shutoff</div><h2>${title}</h2><p>${body}</p>
+    ${btn && !can ? `<p class="th-fine">${ic("lock", "sm")}Only the admin on your home network can resume it.</p>` : ""}</div>
+    ${btn ? `<div class="th-acts"><button class="btn ${tone === "bad" ? "accent" : ""}" id="thResume"${can && !T.busy ? "" : " disabled"}>${ic("power", "sm")}${esc(btn)}</button></div>` : ""}`;
+  const key = [ph, T.at, T.temp_c, prev, T.wake_at, can, T.busy].join("|");
+  el.hidden = false; el.className = "dash-thermal on " + tone;
+  if (el.dataset.k === key) return;
+  el.dataset.k = key; el.innerHTML = html;
+  const b = $("#thResume"); if (b) b.onclick = thermalResume;
+}
+async function thermalResume() {
+  const T = S.thermal || {}, ph = T.phase, prev = T.prev_name || "";
+  const stopped = ph !== "throttled";
+  const ok = await confirmDialog(stopped ? `Resume ${minerTitle()}?` : `Restore ${prev || "the work speed"}?`,
+    stopped ? `${esc(APP)} wakes the miner from standby${prev && prev !== "Low" ? `, then puts the work speed back to <b style="color:var(--t1)">${esc(prev)}</b> once it's up (about a minute)` : ""}. Make sure the fan and airflow are OK first. Heat monitoring stays on.`
+      : `The work speed goes back to <b style="color:var(--t1)">${esc(prev || "what it was")}</b>. Heat monitoring stays on, and it steps in again if the chips get hot.`,
+    stopped ? "Resume" : "Restore");
+  if (!ok) return;
+  const pw = await askMinerPassword(); if (pw == null) return;
+  const b = $("#thResume"); if (b) { b.disabled = true; b.innerHTML = '<span class="spin"></span>Sending…'; }
+  try { const r = await api("/api/thermal/resume", { method: "POST", body: { miner: S.miner.id, password: pw } }); S.thermal = r.thermal || S.thermal; toast(r.message || "Resumed"); }
+  catch (e) { toast(e.message, "bad"); }
+  const el = $("#dashThermal"); if (el) el.dataset.k = ""; renderThermal(); refresh(false);
 }
 function renderOffline() {
   const el = $("#dashOffline"); if (!el) return;
@@ -1074,6 +1132,7 @@ function confirmDialog(title, html, okLabel) {
 const skList = (h) => `<div class="sk" style="height:${h}px"></div>`;
 const DASH = {
   build: () => `
+    <div id="dashThermal" class="dash-thermal" hidden></div>
     <div id="dashAlert" class="dash-alert" hidden></div>
     <div id="dashOffline" class="dash-offline" hidden></div>
     <section class="kpi-row" id="kpiRow" aria-label="Key readings">
@@ -1486,7 +1545,7 @@ VIEWS.raw = {
 };
 
 /* ---------------- alerts ---------------- */
-const KIND_ICON = { block: "party-popper", offline: "wifi-off", hashrate: "activity", temp: "thermometer", pool: "network", link: "link", test: "bell", nearmiss: "crosshair", badge: "award", summary: "calendar-clock", auto: "sliders-horizontal" };
+const KIND_ICON = { block: "party-popper", offline: "wifi-off", hashrate: "activity", temp: "thermometer", pool: "network", link: "link", test: "bell", nearmiss: "crosshair", badge: "award", summary: "calendar-clock", auto: "sliders-horizontal", thermal: "flame" };
 async function loadAlerts() {
   try {
     const r = await api("/api/alerts");
@@ -1668,6 +1727,7 @@ VIEWS.settings = {
         <section class="panel panel-pad" id="tsSet" hidden></section>
         <section class="panel panel-pad" id="secSet"><div class="sk" style="height:220px"></div></section>
         <section class="panel panel-pad" id="sessSet"><div class="sk" style="height:120px"></div></section>
+        <section class="panel panel-pad" id="thermSet"><div class="sk" style="height:220px"></div></section>
         <section class="panel panel-pad" id="autoFeat"><div class="sk" style="height:220px"></div></section>
         <section class="panel panel-pad" id="alertsSet"><div class="sk" style="height:220px"></div></section>
         <section class="panel panel-pad" id="ntfySet"><div class="sk" style="height:220px"></div></section>
@@ -1714,8 +1774,8 @@ VIEWS.settings = {
       root.innerHTML = `<div class="center"><div class="auth view"><img class="auth-logo" src="/assets/icons/icon-192.png" alt="">${TAG ? `<div class="auth-tag">${esc(APP)} · ${esc(TAG)}</div>` : ""}
         <h1>${esc(APP)} has stopped</h1><p class="lead">You can close this tab. To start it again, open ${esc(APP)} from Applications (or run it again).</p></div></div>`;
     };
-    S.remForm = false; remoteLoad(); alertsSetUI(); ntfyLoad(); secLoad(); sessLoad(); S.rules = null; autoSetUI(); funSetUI(); accessUI(); updateSetUI(); loadFeatures();
-    const q = location.hash.split("?")[1]; if (q) setTimeout(() => { const t = $({ alerts: "#alertsSet", ntfy: "#ntfySet", remote: "#remoteSet", auto: "#autoFeat", security: "#secSet" }[q] || null); if (t) t.scrollIntoView({ block: "start", behavior: "smooth" }); }, 120);
+    S.remForm = false; remoteLoad(); alertsSetUI(); ntfyLoad(); secLoad(); sessLoad(); S.rules = null; autoSetUI(); funSetUI(); accessUI(); updateSetUI(); loadFeatures(); thermLoad();
+    const q = location.hash.split("?")[1]; if (q) setTimeout(() => { const t = $({ alerts: "#alertsSet", ntfy: "#ntfySet", remote: "#remoteSet", auto: "#autoFeat", security: "#secSet", thermal: "#thermSet" }[q] || null); if (t) t.scrollIntoView({ block: "start", behavior: "smooth" }); }, 120);
   },
 };
 async function remoteLoad() {
@@ -2232,6 +2292,42 @@ function autoSetUI() {
   rulesEl.oninput = (e) => { const r = e.target.closest(".rule"); if (r && e.target.dataset.k) S.rules[+r.dataset.i][e.target.dataset.k] = e.target.value; };
   tog("addRule", () => { S.rules.push({ days: [1, 2, 3, 4, 5], start: "09:00", end: "17:00", mode: "high" }); autoSetUI(); });
   tog("saveSched", () => put({ schedule: sched(sc.on) }, "Schedule saved"));
+}
+
+/* ---------------- settings: thermal shutoff ---------------- */
+async function thermLoad() {
+  if (!$("#thermSet")) return;
+  try { S.therm = await api("/api/thermal?miner=" + encodeURIComponent(S.miner.id)); } catch (e) { const el = $("#thermSet"); if (el) el.innerHTML = setH("flame", "Thermal shutoff", esc(e.message)); return; }
+  thermSetUI();
+}
+function thermSetUI() {
+  const el = $("#thermSet"); if (!el || !S.therm) return;
+  const T = S.therm, R = T.ranges || {}, can = !!T.can_edit && !S.state.locked && !isView(), dis = can ? "" : " disabled";
+  const ph = T.phase || "normal", hold = T.hold_s || 30;
+  const st = { normal: ["good", "Watching"], throttled: ["warn", "Throttled to Low"], stopped: ["bad", "Stopped for heat"], stop_failed: ["bad", "Couldn't stop"], waking: ["accent", "Waking"] }[ph] || ["good", "Watching"];
+  const num = (id, v, r) => `<input class="input sm mono th-num" type="number" inputmode="numeric" step="1" min="${r ? r[0] : ""}" max="${r ? r[1] : ""}" id="${id}" value="${esc(v)}"${dis}>`;
+  const row = (icn, label, sub, id, v, r) => `<div class="th-row"><div class="tg-ic">${ic(icn, "sm")}</div><div class="tg-t"><b>${label}</b><span>${sub} · range ${r ? r[0] + "–" + r[1] : ""} °C</span></div><div class="th-in">${num(id, v, r)}<span class="t3">°C</span></div></div>`;
+  el.innerHTML = setH("flame", "Thermal shutoff", `Watches the hottest chip on each miner and steps in if it gets too hot. <b>On by default.</b> It never turns a miner back on by itself: you resume it from the dashboard.`,
+    sw("thSw", !!T.enabled, !can, "Automatic thermal shutoff")) +
+    (can ? "" : `<div class="notice-s">${ic("lock", "sm")}<span>${S.state.locked ? "Locked in the preview." : isView() ? "View-only access." : "Only the admin on your home network can change these."}</span></div>`) +
+    (T.supported === false ? `<div class="notice-s warn" style="margin-top:10px">${ic("triangle-alert", "sm")}<span><b>Not available on this miner.</b> The standby command is documented for the Nano 3S, Mini 3 and Avalon Q, not the original Nano 3, so ${esc(APP)} leaves this one alone.</span></div>` : "") +
+    `<div class="toggles th-rows${T.enabled ? "" : " off"}">
+      ${row("thermometer", "Lower to Low", `Hottest chip at or above this for ${hold} s`, "thThr", T.throttle_c, R.throttle)}
+      ${row("power", "Standby", `At or above this for ${hold} s`, "thStb", T.standby_c, R.standby)}
+      ${row("flame", "Instant standby", "Any single reading at or above this", "thIns", T.instant_c, R.instant)}
+    </div>
+    <p class="fine" style="margin:6px 0 0">Lower must be below Standby, and Standby can't be above Instant. Missing or broken sensor readings (like −273 °C) are ignored.</p>
+    <div class="au-row"><span class="grow"></span><button type="button" class="btn accent sm" id="thSave"${dis}>Save thresholds</button></div>
+    <div class="set-meta">${ic("info", "sm")}<span>This miner: <span class="pill ${st[0]}"><span class="dot"></span>${st[1]}</span>${ph !== "normal" && isNum(T.temp_c) ? ` at ${fmt(T.temp_c, 0)} °C, ${esc(heatTime(T.at))}` : ""}. Each action is kept in Alerts; its notification switch is <a class="link" href="#/settings?alerts">Thermal shutoff</a>.</span></div>
+    <p class="fine" style="margin:8px 0 0">Sends Canaan's <span class="mono">ascset workmode</span> (Low) and <span class="mono">softoff</span> (standby) commands, and <span class="mono">softon</span> when you resume. Each command is tried 3 times; if standby still fails you get a “couldn't stop” alert. The miner's own overheat protection stays on too.</p>`;
+  const put = async (body, msg) => { try { S.therm = await api("/api/thermal", { method: "POST", body: { miner: S.miner.id, ...body } }); toast(msg); } catch (e) { toast(e.message, "bad"); } thermSetUI(); };
+  const sws = $("#thSw"); if (sws) sws.onclick = async () => {
+    if (T.enabled && !await confirmDialog("Turn off the thermal shutoff?", `${esc(APP)} will stop stepping in when a chip gets too hot. The miner's own overheat protection still works.`, "Turn off")) return;
+    put({ enabled: !T.enabled }, T.enabled ? "Thermal shutoff off" : "Thermal shutoff on"); };
+  const sv = $("#thSave"); if (sv) sv.onclick = () => {
+    const v = (id) => Math.round(+$("#" + id).value);
+    put({ throttle_c: v("thThr"), standby_c: v("thStb"), instant_c: v("thIns") }, "Thresholds saved");
+  };
 }
 
 /* ---------------- settings: Wi-Fi access + gentle polling ---------------- */

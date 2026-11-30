@@ -1,7 +1,9 @@
 // Package sim is a small simulated Avalon Nano 3 CGMiner API (port 4028) for
 // development and tests. It answers read commands with data captured from a real
 // Nano 3 and applies workmode, ledset, switchpool, setpool and reboot changes
-// to its in-memory state.
+// to its in-memory state. It also accepts Canaan's softoff / softon standby
+// commands (scheduled at a Unix time, like the real firmware) and can simulate
+// absolute or rising chip temperatures and broken sensor readings (thermal tests).
 package sim
 
 import (
@@ -64,6 +66,84 @@ type Miner struct {
 	lastWork time.Time
 	downTill time.Time // simulated restart: no answers and no work until then
 	booting  bool
+	// Thermal knobs: TempC is an absolute hottest-chip temperature (0 = the
+	// normal model), RampC degrees per second added from rampFrom; glitchN
+	// readings report glitchV instead (a broken sensor); failN ascset
+	// commands fail; Standby is the softoff state.
+	TempC     float64
+	RampC     float64
+	rampFrom  time.Time
+	glitchN   int
+	glitchV   float64
+	failN     int
+	Standby   bool
+	softOffAt time.Time
+	softOnAt  time.Time
+}
+
+// SetTemp sets an absolute hottest-chip temperature (0 = normal model) and stops any ramp.
+func (m *Miner) SetTemp(c float64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.TempC, m.RampC = c, 0
+}
+
+// Ramp makes the absolute temperature rise by c degrees per second from now.
+func (m *Miner) Ramp(c float64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.TempC == 0 {
+		m.TempC = 70
+	}
+	m.TempC = m.tempLocked()
+	m.RampC, m.rampFrom = c, time.Now()
+}
+
+// Glitch makes the next n readings report v for TMax and every chip.
+func (m *Miner) Glitch(n int, v float64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.glitchN, m.glitchV = n, v
+}
+
+// FailNext makes the next n ascset commands fail (STATUS=E).
+func (m *Miner) FailNext(n int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.failN = n
+}
+
+// Level is the current work level (0 Low, 1 Mid, 2 High).
+func (m *Miner) Level() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.WorkLevel
+}
+
+// InStandby reports the softoff state (after applying any scheduled change).
+func (m *Miner) InStandby() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.applySoftLocked()
+	return m.Standby
+}
+
+func (m *Miner) applySoftLocked() {
+	now := time.Now()
+	if !m.softOffAt.IsZero() && !now.Before(m.softOffAt) {
+		m.Standby, m.softOffAt = true, time.Time{}
+	}
+	if !m.softOnAt.IsZero() && !now.Before(m.softOnAt) {
+		m.Standby, m.softOnAt = false, time.Time{}
+	}
+}
+
+func (m *Miner) tempLocked() float64 {
+	t := m.TempC
+	if m.RampC != 0 && !m.rampFrom.IsZero() {
+		t += m.RampC * time.Since(m.rampFrom).Seconds()
+	}
+	return t
 }
 
 type poolInfo struct{ URL, User, Pass string }
@@ -213,8 +293,12 @@ func (m *Miner) reply(cmd, param string) string {
 	defer m.mu.Unlock()
 	j := rand.Float64()*0.4 - 0.2
 	m.advance()
+	m.applySoftLocked()
 	el := int(time.Since(m.start).Seconds())
 	base := []float64{3.4, 3.7, 3.95}[m.WorkLevel] * m.HashFactor
+	if m.Standby {
+		base, j = 0, 0
+	}
 	heat := m.ExtraHeat
 	if time.Now().Before(m.spikeEnd) {
 		heat += m.spikeC
@@ -232,6 +316,9 @@ func (m *Miner) reply(cmd, param string) string {
 		return "false"
 	}
 	watts := []int{85, 105, 126}[m.WorkLevel]
+	if m.Standby {
+		watts = 6
+	}
 	switch cmd {
 	case "version":
 		if m.Nano3S {
@@ -271,11 +358,56 @@ func (m *Miner) reply(cmd, param string) string {
 			fanR = m.FanSpd
 			fan1 = 16 * m.FanSpd
 		}
-		mm := fmt.Sprintf(`Ver[%s] HVer[%s] HashStatus[1] NETFAIL[%d] Elapsed[%d] HW[385] DH[1.827%%] Temp[41] OTemp[36] TMax[%d] TAvg[%d] TarT[%d] Fan1[%d] FanR[%d%%] PS[%s] GHSspd[%.2f] GHSmm[4241.60] GHSavg[3227.08] WU[45081.76] Led[%d]%s TA[10] Core[%s] PING[138] SoftOFF[0] ECHU[0] ECMM[0] PVT_T0[88  91  91  89  88  88  92  91  91  87] PVT_V0[318 309 313 316 316 316 315 309 314 314] MW0[13874 13534 14249 13947 14149 13732 13750 13753 13782 13715] CRC[0] WORKLEVEL[%d] MPO[125]`,
-			ver, hw, time.Now().Unix()-86400*4, el, 84+3*m.WorkLevel+heat, 82+3*m.WorkLevel+heat, cmp.Or(m.Target, 90), fan1, fanR, ps, base*1000+j*100, m.LED[0], led, core, m.WorkLevel)
+		tmaxS, tavgS, chipsS := strconv.Itoa(84+3*m.WorkLevel+heat), strconv.Itoa(82+3*m.WorkLevel+heat), "88  91  91  89  88  88  92  91  91  87"
+		if m.TempC > 0 || m.Standby {
+			t := m.tempLocked()
+			if m.Standby {
+				t = 44 // no hashing: the board cools to near room temperature
+			}
+			tmaxS, tavgS = fmt.Sprintf("%.0f", t), fmt.Sprintf("%.0f", t-8)
+			var cs []string
+			for _, d := range []float64{6, 3, 1, 4, 0, 2, 7, 5, 3, 8} {
+				cs = append(cs, fmt.Sprintf("%.0f", t-d))
+			}
+			chipsS = strings.Join(cs, "  ")
+		}
+		if m.glitchN > 0 {
+			m.glitchN--
+			g := fmt.Sprintf("%.0f", m.glitchV)
+			tmaxS, tavgS, chipsS = g, g, strings.TrimSpace(strings.Repeat(g+"  ", 10))
+		}
+		soft := 0
+		if m.Standby {
+			soft = 1
+		}
+		mm := fmt.Sprintf(`Ver[%s] HVer[%s] HashStatus[1] NETFAIL[%d] Elapsed[%d] HW[385] DH[1.827%%] Temp[41] OTemp[36] TMax[%s] TAvg[%s] TarT[%d] Fan1[%d] FanR[%d%%] PS[%s] GHSspd[%.2f] GHSmm[4241.60] GHSavg[3227.08] WU[45081.76] Led[%d]%s TA[10] Core[%s] PING[138] SoftOFF[%d] ECHU[0] ECMM[0] PVT_T0[%s] PVT_V0[318 309 313 316 316 316 315 309 314 314] MW0[13874 13534 14249 13947 14149 13732 13750 13753 13782 13715] CRC[0] WORKLEVEL[%d] MPO[125]`,
+			ver, hw, time.Now().Unix()-86400*4, el, tmaxS, tavgS, cmp.Or(m.Target, 90), fan1, fanR, ps, base*1000+j*100, m.LED[0], led, core, soft, chipsS, m.WorkLevel)
 		return status("S", 70, "CGMiner stats") + `,"STATS":[{"STATS":0,"ID":"AVANANO0","Elapsed":` + strconv.Itoa(el) + `,"MM ID0":"` + mm + `"}],"id":1}`
 	case "ascset":
 		p := strings.Split(param, ",")
+		if m.failN > 0 {
+			m.failN--
+			return status("E", 120, "ASC 0 set failed: simulated failure") + `,"id":1}`
+		}
+		if len(p) == 3 && p[0] == "0" && (p[1] == "softoff" || p[1] == "softon") && strings.HasPrefix(p[2], "1:") {
+			ts, err := strconv.ParseInt(strings.TrimPrefix(p[2], "1:"), 10, 64)
+			if err != nil {
+				return status("E", 120, "ASC 0 set failed: invalid option") + `,"id":1}`
+			}
+			at := time.Unix(ts, 0)
+			if p[1] == "softoff" {
+				if !at.After(time.Now()) { // like the Avalon Q: "0" or a past time is refused
+					return status("E", 120, "ASC 0 set failed: failed softoff:time interval is too short") + `,"id":1}`
+				}
+				m.softOffAt, m.softOnAt = at, time.Time{}
+			} else {
+				m.softOnAt, m.softOffAt = at, time.Time{}
+			}
+			return status("I", 118, fmt.Sprintf("ASC 0 set info: success %s:%d", p[1], ts)) + `,"id":1}`
+		}
+		if len(p) >= 4 && p[0] == "0" && p[1] == "workmode" && p[2] == "set" && m.Standby {
+			return status("E", 120, "ASC 0 set failed: idle or current mode 0 is caling. Don't permit switch mode") + `,"id":1}`
+		}
 		if len(p) >= 4 && p[0] == "0" && p[1] == "workmode" && p[2] == "set" {
 			if n, err := strconv.Atoi(p[3]); err == nil && n >= 0 && n <= 2 {
 				m.WorkLevel = n
@@ -364,6 +496,10 @@ func (m *Miner) Log() []string {
 //	GET /share?n=1&d=12000  n new accepted shares, latest difficulty d
 //	GET /height?h=977086    set Current Block Height (or add=1 to increment)
 //	GET /restart?down=12    simulate a miner restart with 12 s of downtime (uptime and Total MH reset)
+//	GET /temp?c=82          absolute hottest-chip temperature (c=0: back to the normal model)
+//	GET /ramp?c=0.5         temperature rises c °C per second from now (c=0 stops)
+//	GET /glitch?n=3&v=-273  the next n readings report v (a broken sensor)
+//	GET /fail?n=3           the next n ascset commands fail
 //
 // SetElapsed pretends the miner has been up for sec seconds (tests: a reboot is a drop).
 func (m *Miner) SetElapsed(sec int) {
@@ -485,10 +621,30 @@ func (m *Miner) Admin(addr string) error {
 		m.Restart(time.Duration(d) * time.Second)
 		fmt.Fprintln(w, "ok")
 	})
+	fq := func(r *http.Request, k string) float64 {
+		f, _ := strconv.ParseFloat(r.URL.Query().Get(k), 64)
+		return f
+	}
+	mux.HandleFunc("/temp", func(w http.ResponseWriter, r *http.Request) { m.SetTemp(fq(r, "c")); fmt.Fprintln(w, "ok") })
+	mux.HandleFunc("/ramp", func(w http.ResponseWriter, r *http.Request) { m.Ramp(fq(r, "c")); fmt.Fprintln(w, "ok") })
+	mux.HandleFunc("/glitch", func(w http.ResponseWriter, r *http.Request) {
+		n := int(fq(r, "n"))
+		if n <= 0 {
+			n = 1
+		}
+		v := -273.0
+		if r.URL.Query().Has("v") {
+			v = fq(r, "v")
+		}
+		m.Glitch(n, v)
+		fmt.Fprintln(w, "ok")
+	})
+	mux.HandleFunc("/fail", func(w http.ResponseWriter, r *http.Request) { m.FailNext(int(fq(r, "n"))); fmt.Fprintln(w, "ok") })
 	mux.HandleFunc("/state", func(w http.ResponseWriter, r *http.Request) {
 		m.mu.Lock()
 		defer m.mu.Unlock()
-		json.NewEncoder(w).Encode(map[string]any{"work_level": m.WorkLevel, "led": m.LED, "active_pool": m.Active, "pool_down": m.PoolDown, "rejecting": m.Rejecting,
+		m.applySoftLocked()
+		json.NewEncoder(w).Encode(map[string]any{"standby": m.Standby, "temp_c": m.tempLocked(), "work_level": m.WorkLevel, "led": m.LED, "active_pool": m.Active, "pool_down": m.PoolDown, "rejecting": m.Rejecting,
 			"best": m.Best, "blocks": m.Blocks, "received": len(m.Received)})
 	})
 	ln, err := net.Listen("tcp", addr)

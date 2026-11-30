@@ -41,6 +41,7 @@ var AlertKinds = []AlertKind{
 	{"nearmiss", "Near misses & best shares", "A new personal-best share, or any share above your near-miss threshold."},
 	{"badge", "Badges", "When you earn a badge (streaks, big shares, ticket milestones)."},
 	{"summary", "Daily / weekly summary", "Average hashrate, time online, best share and tickets for the day or week."},
+	{"thermal", "Thermal shutoff", "When " + AppName + " lowers a miner to Low or puts it in standby for heat, when that fails, and when you resume it. Always kept in the history; this switch is the notification."},
 	{"auto", "Automations", "Whenever the schedule, backup-pool failover or a light effect changes something on the miner."},
 }
 

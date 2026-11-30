@@ -22,6 +22,8 @@ type Automations struct {
 	Poll   *Poller
 	Alerts *Alerts
 	Fan    *FanSync // re-apply Cooler after a scheduled work-mode change
+	// Hold is true while the thermal shutoff owns the work speed; the schedule waits.
+	Hold   func(id string) bool
 	Locked bool
 	Now    func() time.Time
 	// Send runs a miner command (Poll.Command; replaceable in tests).
@@ -182,7 +184,7 @@ func (a *Automations) Observe(id, name string, snap *model.Snapshot) {
 	}
 	if snap.OK {
 		// 1. schedule: the owner's chosen speeds
-		if o.Schedule.On {
+		if o.Schedule.On && (a.Hold == nil || !a.Hold(id)) {
 			if want, act := s.sched.Step(o.Schedule.Rules, o.Schedule.Default, now); act {
 				if l, ok := auto.LevelOf(want); ok && l != level {
 					j := setLevel("schedule", l, "schedule")

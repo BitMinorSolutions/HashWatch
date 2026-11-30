@@ -34,12 +34,13 @@ var NtfyKinds = []AlertKind{
 	{"offline", "Miner offline", "High priority when a miner drops off, and when it returns."},
 	{"hashrate", "Hashrate drop", "When hashrate stays well below its recent average."},
 	{"temp", "Overheat", "High priority when a miner runs hot."},
+	{"thermal", "Thermal shutoff", "Urgent when a miner is lowered to Low or stopped for heat, or couldn't be stopped."},
 	{"summary", "Daily summary", "The once-a-day briefing, if that alert is on."},
 }
 
 func ntfyPriority(kind string) string {
 	switch kind {
-	case "block":
+	case "block", "thermal":
 		return "5" // urgent / max
 	case "offline", "temp":
 		return "4" // high

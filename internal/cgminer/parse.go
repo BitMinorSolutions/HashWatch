@@ -325,6 +325,12 @@ func SupportsFanSpd(s *model.Snapshot) bool {
 	return false
 }
 
+// SupportsStandby is whether the thermal shutoff may act on this miner: the
+// models whose Canaan docs / app use ascset softoff/softon and fan-spd (Nano 3S,
+// Mini 3, Avalon Q). The original Nano 3 is left alone: softoff isn't in its
+// docs or fixtures, and it normally runs at a 90 °C target.
+func SupportsStandby(s *model.Snapshot) bool { return SupportsFanSpd(s) }
+
 // psPower reads watts and input volts from PS[]. Both models report 7 fields,
 // laid out differently:
 //

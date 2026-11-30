@@ -32,6 +32,15 @@ import (
 //	                                     HashWatch only sends -1 or 40-100. Offered on the Nano 3S
 //	                                     (and Mini 3 / Q). Hidden on the original Nano 3, where
 //	                                     the command is not in Canaan's docs or our fixtures.
+//	ascset|0,softoff,1:T                 Standby (stop hashing) at Unix time T. Canaan's Avalon
+//	                                     Mini 3 API "Set Standby"
+//	                                     (https://www.canaan.io/resource/api/avalon-mini-3); the
+//	                                     Avalon app sends the same command to the Avalon Q. T must
+//	                                     be a few seconds in the future or the miner answers
+//	                                     "time interval is too short". Used only by the thermal
+//	                                     shutoff. Not in Canaan's Nano 3S page; untested on a real Nano 3S.
+//	ascset|0,softon,1:T                  Wake from standby at Unix time T (Canaan "Set Wake-up").
+//	                                     Only sent when the owner presses Resume.
 //
 // They are sent in cgminer's JSON form, e.g. {"command":"switchpool","parameter":"1"}.
 
@@ -121,6 +130,43 @@ func SetFanSpd(addr string, speed int) (Result, error) {
 	return writeCmd(addr, "ascset", p, 5*time.Second)
 }
 
+// SoftLead is how far ahead the softoff / softon time is set. Canaan's examples
+// and the Avalon app use a time a few seconds in the future; 0 or "now" is refused.
+const SoftLead = 5
+
+// SoftParam builds "0,softoff,1:T" (on=false) or "0,softon,1:T" (on=true).
+// T must be a 10-digit Unix time.
+func SoftParam(on bool, at int64) (string, error) {
+	if at < 1_000_000_000 || at > 9_999_999_999 {
+		return "", errors.New("standby time must be a Unix timestamp")
+	}
+	cmd := "softoff"
+	if on {
+		cmd = "softon"
+	}
+	return fmt.Sprintf("0,%s,1:%d", cmd, at), nil
+}
+
+var allowedSoft = regexp.MustCompile(`^0,soft(off|on),1:[1-9][0-9]{9}$`)
+
+// SoftOff puts the miner in standby at Unix time at (Canaan ascset|0,softoff,1:T).
+func SoftOff(addr string, at int64) (Result, error) {
+	p, err := SoftParam(false, at)
+	if err != nil {
+		return Result{}, err
+	}
+	return writeCmd(addr, "ascset", p, 5*time.Second)
+}
+
+// SoftOn wakes the miner from standby at Unix time at (Canaan ascset|0,softon,1:T).
+func SoftOn(addr string, at int64) (Result, error) {
+	p, err := SoftParam(true, at)
+	if err != nil {
+		return Result{}, err
+	}
+	return writeCmd(addr, "ascset", p, 5*time.Second)
+}
+
 // The only write parameters HashWatch ever sends: the three documented work modes,
 // ledset, and fan-spd (-1 or 40-100). Checked again right before sending, whatever built the parameter.
 var allowedASC = regexp.MustCompile(`^0,(workmode,set,[012]|ledset,[0-4]-(100|[0-9]{1,2})-(100|[0-9]{1,2})-[0-9]{1,3}-[0-9]{1,3}-[0-9]{1,3})$`)
@@ -151,13 +197,13 @@ var allowedSwitch = regexp.MustCompile(`^(1[0-5]|[0-9])$`)
 // RebootParam is the documented Canaan reboot (Nano 3S / Mini 3 / Avalon Q).
 const RebootParam = "0,reboot,0"
 
-// AllowedCommand is the write-command allow-list: workmode, ledset, fan-spd, switchpool,
-// setpool and reboot (the last two are still rejected by the server unless
+// AllowedCommand is the write-command allow-list: workmode, ledset, fan-spd, softoff/softon
+// (thermal shutoff only), switchpool, setpool and reboot (the last two are still rejected by the server unless
 // Advanced miner controls is on).
 func AllowedCommand(cmd, param string) bool {
 	switch strings.ToLower(cmd) {
 	case "ascset":
-		return AllowedWrite(param) || param == RebootParam
+		return AllowedWrite(param) || param == RebootParam || allowedSoft.MatchString(param)
 	case "switchpool":
 		return allowedSwitch.MatchString(param)
 	case "setpool":

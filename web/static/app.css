@@ -957,6 +957,34 @@ body.sheet-open { overflow: hidden; }
 .dash-alert .notice:first-child { padding-top: 0; }
 .dash-alert .notice:last-child { padding-bottom: 0; }
 
+/* Thermal shutoff banner */
+.dash-thermal { display: none; align-items: flex-start; gap: 16px; padding: 18px 20px; border-radius: var(--r);
+  border: 1px solid var(--line); background: var(--bg-2); box-shadow: var(--shadow); }
+.dash-thermal.on { display: flex; }
+.dash-thermal.bad { background: linear-gradient(180deg, rgba(240,99,99,.14), var(--bg-2) 75%); border-color: rgba(240,99,99,.34);
+  box-shadow: var(--hi), 0 0 0 1px rgba(240,99,99,.12), 0 24px 48px -28px rgba(0,0,0,.75); }
+.dash-thermal.warn { background: linear-gradient(180deg, rgba(240,180,76,.10), var(--bg-2) 72%); border-color: rgba(240,180,76,.26); }
+.dash-thermal.info { background: linear-gradient(180deg, rgba(110,168,254,.08), var(--bg-2) 72%); border-color: rgba(110,168,254,.22); }
+.dash-thermal .th-ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex: none; background: var(--bg-4); color: var(--t2); }
+.dash-thermal.bad .th-ic { background: var(--bad-soft); color: var(--bad); }
+.dash-thermal.warn .th-ic { background: var(--warn-soft); color: var(--warn); }
+.dash-thermal.info .th-ic { background: rgba(110,168,254,.12); color: var(--info); }
+.dash-thermal .th-ic .i { width: 20px; height: 20px; }
+.dash-thermal .th-body { flex: 1; min-width: 0; }
+.dash-thermal .th-k { font-size: 11.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--t3); }
+.dash-thermal.bad .th-k { color: #ffb4b4; } .dash-thermal.warn .th-k { color: var(--warn); } .dash-thermal.info .th-k { color: var(--info); }
+.dash-thermal h2 { margin: 4px 0 0; font-size: 16.5px; font-weight: 600; letter-spacing: -.015em; color: var(--t1); font-variant-numeric: tabular-nums; }
+.dash-thermal p { margin: 6px 0 0; color: var(--t2); font-size: 13.5px; line-height: 1.5; }
+.dash-thermal .th-fine { display: flex; align-items: center; gap: 6px; color: var(--t3); font-size: 12.5px; }
+.dash-thermal .th-acts { flex: none; align-self: center; }
+.dash-thermal .th-acts .btn { white-space: nowrap; }
+.th-rows.off { opacity: .55; }
+.th-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.th-row:first-child { border-top: 0; }
+.th-row .tg-t { flex: 1; min-width: 0; }
+.th-in { display: flex; align-items: center; gap: 6px; flex: none; }
+.th-num { width: 72px; text-align: right; }
+
 .dash-offline { display: none; align-items: flex-start; gap: 16px; padding: 20px 22px; border-radius: var(--r);
   background: linear-gradient(180deg, rgba(240,99,99,.10), var(--bg-2) 78%); border: 1px solid rgba(240,99,99,.28);
   box-shadow: var(--hi), 0 24px 48px -28px rgba(0,0,0,.75); }
@@ -1053,6 +1081,10 @@ body.sheet-open { overflow: hidden; }
   .mining-sec .sec-h { flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: 10px; }
   .mine-v { font-size: clamp(14px, 4.4vw, 18px); }
   .dash-offline { padding: 16px; }
+  .dash-thermal { flex-wrap: wrap; padding: 16px; gap: 12px; }
+  .dash-thermal .th-body { flex-basis: calc(100% - 56px); }
+  .dash-thermal .th-acts { flex-basis: 100%; }
+  .dash-thermal .th-acts .btn { width: 100%; justify-content: center; }
   .top-acts .icon-btn { width: 44px; height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {

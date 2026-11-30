@@ -237,8 +237,8 @@ func (f *Failover) Step(c FailoverCfg, now time.Time, pools []PoolView) (to Pool
 // ---------------- heat ----------------
 
 // Heat thresholds for dashboard warnings, the "running hot" alert, and the
-// status lamp. HashWatch never changes the work speed for heat; the Nano has
-// its own overheat protection.
+// status lamp. These never change the miner; only the separate thermal
+// shutoff (thermal.go) acts on heat, and the Nano has its own overheat protection too.
 const (
 	// FallbackHotC is used when the miner does not report a usable target.
 	FallbackHotC = 90.0

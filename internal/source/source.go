@@ -33,6 +33,8 @@ type Controller interface {
 	SwitchPool(n int) (cgminer.Result, error)
 	SetPool(webUser, webPass string, pool int, url, worker, workerPass string) (cgminer.Result, error)
 	Reboot() (cgminer.Result, error)
+	SoftOff(at int64) (cgminer.Result, error)
+	SoftOn(at int64) (cgminer.Result, error)
 }
 
 // CGMiner reads a miner directly over the LAN.
@@ -63,6 +65,10 @@ func (c CGMiner) SetPool(webUser, webPass string, pool int, url, worker, workerP
 func (c CGMiner) Reboot() (cgminer.Result, error) {
 	return cgminer.Reboot(c.Addr)
 }
+
+func (c CGMiner) SoftOff(at int64) (cgminer.Result, error) { return cgminer.SoftOff(c.Addr, at) }
+
+func (c CGMiner) SoftOn(at int64) (cgminer.Result, error) { return cgminer.SoftOn(c.Addr, at) }
 
 // Remote reads an existing Avalon Nano 3 dashboard (GET /api, GET /control/state).
 // It only ever performs the login POST and GETs on those two paths.

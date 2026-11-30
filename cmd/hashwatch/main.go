@@ -217,6 +217,10 @@ func main() {
 	fans := app.NewFanSync(cfg, poll)
 	srv.Auto, srv.Fan = autos, fans
 	autos.Fan = fans
+	thermal := app.NewThermal(*dir, cfg, poll, alerts, *remote != "")
+	thermal.Fan = fans
+	srv.Thermal = thermal
+	autos.Hold = thermal.Hold
 	stats.OnEvent = autos.Event
 	go netf.Run(context.Background())
 	go func() {
@@ -238,6 +242,7 @@ func main() {
 		cut := time.Now().Add(-24 * time.Hour).Unix()
 		at := cfg.DailySummaryAt
 		stats.MaybeDailySummary(id, name, snap, poll.HistorySince(id, cut), at)
+		thermal.Observe(id, name, snap) // before the schedule, so a heat hold wins
 		autos.Observe(id, name, snap)
 		fans.Observe(id, snap)
 	}
