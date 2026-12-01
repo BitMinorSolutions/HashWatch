@@ -49,6 +49,7 @@ type Server struct {
 	Fan       *FanSync         // re-applies a persisted Cooler fan speed
 	Update    *update.Runner   // OTA for the Pi service; never talks to a miner
 	Integrity *Integrity       // read-only pool cross-check (nil = off)
+	SV2       *SV2             // Stratum V2 proxy use and health (nil = off)
 
 	mu       sync.Mutex
 	pwMu     sync.Mutex // serializes password changes so only one first-time set can win
@@ -114,6 +115,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/features", s.auth(s.mutating(s.featuresSet)))
 	mux.HandleFunc("POST /api/privacy", s.auth(s.admin(s.privacySet)))
 	mux.HandleFunc("POST /api/prefs", s.auth(s.admin(s.prefsSet)))
+	mux.HandleFunc("GET /api/sv2", s.auth(s.adminOnly(s.sv2Get)))
+	mux.HandleFunc("POST /api/sv2", s.auth(s.admin(s.sv2Set)))
 	mux.HandleFunc("GET /api/update", s.auth(s.adminOnly(s.updateStatus)))
 	mux.HandleFunc("POST /api/update", s.auth(s.admin(s.updateSet)))
 	mux.HandleFunc("POST /api/remote", s.admin(s.remoteSet)) // checks auth itself (may create the password)
@@ -407,6 +410,11 @@ func (s *Server) live(w http.ResponseWriter, r *http.Request) {
 	if s.Integrity != nil {
 		if m, ok := s.Cfg.minerByID(id); ok && m.Kind != "remote" {
 			out["integrity"] = s.Integrity.View(id)
+		}
+	}
+	if s.SV2 != nil {
+		if m, ok := s.Cfg.minerByID(id); ok && m.Kind != "remote" {
+			out["sv2"] = s.SV2.View(id)
 		}
 	}
 	if s.Alerts != nil {

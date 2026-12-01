@@ -99,7 +99,8 @@ type integState struct {
 	minerH1h   float64
 	minerLast  int64
 	workDiff   float64
-	plain      string // "plain" | "tls" | "sv2" for the active pool
+	plain      string   // "plain" | "tls" | "sv2" | "sv2proxy" for the active pool
+	proxy      SV2Proxy // the LAN proxy the active pool points at (Host == "" = none)
 	expect     []integExpect
 }
 
@@ -119,6 +120,9 @@ type Integrity struct {
 	// Rewrite maps a real stats URL to a mock (tests and the QC sim only).
 	Rewrite func(string) string
 	Version string
+	// Proxies lists the LAN SV2 proxies; a pool URL pointing at one is checked
+	// against the proxy's upstream pool's stats.
+	Proxies func() []SV2Proxy
 
 	syncFetch bool // tests: fetch inline instead of in a goroutine
 	dir       string
@@ -578,6 +582,12 @@ func (g *Integrity) Observe(id, name string, snap *model.Snapshot, hist []model.
 			s.activeURL, s.activeUser = p.URL, p.User
 			s.minerLast = p.LastShareUnix
 			s.plain = poolScheme(p.URL)
+			s.proxy = SV2Proxy{}
+			if g.Proxies != nil {
+				if x, ok := ProxyFor(g.Proxies(), p.URL); ok {
+					s.plain, s.proxy = "sv2proxy", x
+				}
+			}
 			if p.WorkDifficulty != nil {
 				s.workDiff = *p.WorkDifficulty
 			}
@@ -608,16 +618,29 @@ func (g *Integrity) Observe(id, name string, snap *model.Snapshot, hist []model.
 		s.state, s.reason = "off", "Turned off in Alerts, so "+AppName+" isn't reading the pool's stats."
 	} else if s.activeKey != "" && !s.fetching && !now.Before(s.nextFetch) {
 		addr, worker, ok := payoutAddr(s.activeUser)
+		statsURL, fullUser := s.activeURL, s.activeUser
+		if s.proxy.Host != "" {
+			// Through the proxy the pool sees the proxy's own identity: the same
+			// address (the proxy is set up per payout address), plus its worker suffix.
+			statsURL, worker, fullUser = "stratum+tcp://"+s.proxy.Upstream, s.proxy.Worker, addr
+			if s.proxy.Worker != "" {
+				fullUser = addr + "." + s.proxy.Worker
+			}
+		}
 		srcs := []integSource(nil)
 		if ok {
-			srcs = statsSources(s.activeURL, addr)
+			srcs = statsSources(statsURL, addr)
 		}
 		if len(srcs) == 0 {
-			s.state, s.reason, s.stats = "unsupported", poolHostOnly(s.activeURL)+" doesn't publish per-address stats "+AppName+" can read.", nil
+			where := poolHostOnly(s.activeURL)
+			if s.proxy.Host != "" {
+				where = "The proxy's upstream " + poolHostOnly(statsURL)
+			}
+			s.state, s.reason, s.stats = "unsupported", where+" doesn't publish per-address stats "+AppName+" can read.", nil
 			s.nextFetch = now.Add(integEvery)
 		} else {
 			s.fetching = true
-			key, fullUser := s.activeKey, s.activeUser
+			key := s.activeKey
 			job = func() { g.runFetch(id, name, key, srcs, fullUser, worker) }
 		}
 	}
@@ -814,6 +837,9 @@ func (g *Integrity) View(id string) map[string]any {
 	if s.activeIdx >= 0 && s.activeURL != "" {
 		v["pool"] = fmt.Sprintf("Pool %d", s.activeIdx+1)
 		v["pool_host"] = poolHostPort(s.activeURL)
+	}
+	if s.proxy.Host != "" {
+		v["via_proxy"] = map[string]any{"endpoint": s.proxy.Endpoint(), "upstream": s.proxy.Upstream}
 	}
 	if !s.checkedAt.IsZero() {
 		v["checked_unix"] = s.checkedAt.Unix()

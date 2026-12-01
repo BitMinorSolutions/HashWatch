@@ -509,7 +509,7 @@ async function refresh(full) {
       }
       S.mining = r.mining;
     }
-    S.round = r.round || null; S.integ = r.integrity || null;
+    S.round = r.round || null; S.integ = r.integrity || null; S.sv2 = r.sv2 || null;
     newAlerts(r.alerts || [], r.alerts_latest);
     S.hist = full ? (r.history || []) : S.hist.concat(r.history || []);
     const cut = Date.now() / 1000 - 86400; while (S.hist.length && S.hist[0].t < cut) S.hist.shift();
@@ -738,7 +738,7 @@ VIEWS.overview = {
     const hashing = er.hash_status == 1 || (er.hash_status == null && d.ok), ap = activePool();
     const meta = $("#heroMeta");
     if (meta) meta.innerHTML = `<span class="pill ${d.ok ? (hashing ? "good" : "bad") : "bad"}"><span class="dot"></span>${d.ok ? (hashing ? "Hashing" : "Not hashing") : "Offline"}</span>` +
-      (ap ? `<span class="sep"></span><span>${esc((ap.stratum_url || ap.url || "").replace(/^stratum\+tcp:\/\//, "").replace(/:\d+$/, ""))}</span>` : "") +
+      (ap ? `<span class="sep"></span><span>${esc(CONN.heroHost(ap))}</span>${CONN.pill(true)}` : "") +
       (d.ok ? `<span class="sep desk-meta"></span><span class="desk-meta">5s <b class="num">${fmt(hr.ths_5s, 2)}</b></span><span class="sep desk-meta"></span><span class="desk-meta">15m <b class="num">${fmt(hr.ths_15m, 2)}</b></span>` : "");
     const qm = $("#quietMeta");
     if (qm) qm.innerHTML = d.ok ? `<span>Fan <b class="num">${fmt(fan.rpm)}</b> RPM · ${fmt(fan.percent)}%</span><span class="sep"></span><span>Uptime <b>${esc(up.human || "—")}</b>${up.seconds ? ` <span class="t3">since ${esc(absTime(Math.floor(Date.now() / 1000) - up.seconds))}</span>` : ""}</span>` : "";
@@ -832,13 +832,14 @@ VIEWS.hardware = {
   },
 };
 VIEWS.pools = {
-  build: () => `<section class="panel" id="poolList"><div class="pool"><div class="sk" style="height:40px;grid-column:1/-1"></div></div></section>
+  build: () => `<section class="panel sv2c" id="poolConn" hidden></section>
+    <section class="panel" id="poolList"><div class="pool"><div class="sk" style="height:40px;grid-column:1/-1"></div></div></section>
     <section class="panel panel-pad"><div class="sec-h"><h2>Connection</h2></div><div class="list three" id="poolStats"></div></section>`,
   update: () => {
     const d = D(), ps = d.pools || [], sh = d.shares || {}, er = d.errors || {};
     $("#poolList").innerHTML = ps.length ? ps.map((p, i) => { const alive = (p.status || "").toLowerCase() === "alive", url = (p.url || "").replace(/^stratum\+tcp:\/\//, "");
       return `<div class="pool${p.stratum_active ? " active" : ""}"><div class="pi">${ic(p.stratum_active ? "zap" : alive ? "globe" : "wifi-off", "sm")}</div>
-        <div style="min-width:0"><div class="pu">${esc(url)}</div><div class="pw mono">${esc(workerLabel(p.user, i + 1))}</div>
+        <div style="min-width:0"><div class="pu">${esc(url)}${CONN.slotTag(i)}</div><div class="pw mono">${esc(workerLabel(p.user, i + 1))}${CONN.slotSub(i)}</div>
           <div class="pstats num"><div><span>Accepted</span><b>${fmt(p.accepted)}</b></div><div><span>Rejected · stale</span><b>${fmt(p.rejected)} · ${fmt(p.stale)}</b></div>
             <div><span>Difficulty</span><b>${fmt(p.difficulty)}</b></div><div><span>Last share</span><b>${p.last_share_unix ? `<span data-rel="${p.last_share_unix}">${rel(p.last_share_unix)}</span>` : "never"}</b></div>
             ${p.block_height ? `<div><span>Block</span><b>${fmt(p.block_height)}</b></div>` : ""}</div></div>
@@ -847,6 +848,67 @@ VIEWS.pools = {
     $("#poolStats").innerHTML = kv([["Pools alive", `${ps.filter(p => (p.status || "").toLowerCase() === "alive").length} of ${ps.length}`], ["Pool ping", isNum(er.ping_ms) ? fmt(er.ping_ms) + " ms" : "—"],
       ["Best share", si(sh.best_share)], ["Get failures", fmt(sh.get_failures)], ["Remote failures", fmt(sh.remote_failures)], ["Network blocks", fmt(sh.network_blocks)]]);
     INTEG.update();
+    CONN.update();
+  },
+};
+/* Connection type: Stratum V2 through the LAN translator proxy, or plain V1. Read-only; never shows the payout address. */
+const CONN = {
+  v() { return S.sv2 || null; },
+  proxyOn() { const v = CONN.v(); return !!(v && v.mode === "proxy" && v.proxy); },
+  heroHost(ap) {
+    const v = CONN.v();
+    if (CONN.proxyOn()) return (v.proxy.upstream || "").replace(/:\d+$/, "");
+    return (ap.stratum_url || ap.url || "").replace(/^stratum\+tcp:\/\//, "").replace(/:\d+$/, "");
+  },
+  kind() {
+    const v = CONN.v(); if (!v || v.mode === "waiting" || v.mode === "none") return null;
+    if (v.mode === "proxy") return (v.proxy && v.proxy.health || {}).down ? ["bad", "shield-alert", "Stratum V2", "proxy down"] : ["good", "shield-check", "Stratum V2", "via proxy"];
+    if (v.mode === "sv2") return ["good", "shield-check", "Stratum V2", ""];
+    if (v.mode === "tls") return ["good", "lock", "TLS", ""];
+    return [v.uses_proxy ? "bad" : "warn", "lock-open", "Plain V1", v.uses_proxy ? "off proxy" : ""];
+  },
+  pill(hero) {
+    const k = CONN.kind(); if (!k) return "";
+    return `${hero ? '<span class="sep"></span>' : ""}<span class="pill ${k[0]} sv2c-pill">${ic(k[1], "sm")}${esc(k[2])}${k[3] ? `<span class="sv2c-pill-x">· ${esc(k[3])}</span>` : ""}</span>`;
+  },
+  slotTag(i) { const v = CONN.v(); return v && (v.proxy_slots || [])[i] ? `<span class="sv2c-tag">${ic("shield-check", "sm")}SV2 proxy</span>` : ""; },
+  slotSub(i) { const v = CONN.v(); return v && (v.proxy_slots || [])[i] && v.proxy && v.proxy.upstream ? `<span class="t3"> · to ${esc(v.proxy.upstream)}</span>` : ""; },
+  chip(ok, label, warnIfFalse) { const c = ok === true ? "good" : ok === false ? (warnIfFalse ? "warn" : "bad") : ""; return `<span class="sv2c-chip ${c}"><span class="dot"></span>${label}</span>`; },
+  update() {
+    const el = $("#poolConn"); if (!el) return;
+    const v = CONN.v(), k = CONN.kind(); if (!v || !k) { el.hidden = true; return; }
+    el.hidden = false;
+    const px = v.proxy || {}, h = px.health || {}, onP = v.mode === "proxy";
+    let title, sub;
+    if (onP && h.down) {
+      title = `SV2 proxy unreachable <span class="t3">· ${esc(px.endpoint)}</span>`;
+      sub = `The proxy${px.name ? " " + esc(px.name) : ""} stopped accepting connections${h.down_since_unix ? ` <span data-rel="${h.down_since_unix}">${rel(h.down_since_unix)}</span>` : ""}. The miner will move to a backup pool or stop mining until it's back. Check the Pi and the proxy service.`;
+    } else if (onP) {
+      title = `Stratum V2 <span class="t3">via proxy${px.name ? " " + esc(px.name) : ""}</span>`;
+      sub = `Encrypted and authenticated from the proxy to ${esc(px.upstream || "the pool")}. Only the short hop from the miner to the proxy uses plain V1, inside your network.`;
+    } else if (v.uses_proxy) {
+      title = `Off the SV2 proxy <span class="t3">· plain Stratum V1</span>`;
+      sub = `Mining on ${esc(v.pool || "a backup pool")} (${esc(v.pool_host || "")}) instead of the proxy. Unencrypted, so a network-level hijack could take its hashrate.${v.off_since_unix ? ` Started <span data-rel="${v.off_since_unix}">${rel(v.off_since_unix)}</span>; ${esc(APP)} alerts after ${Math.round((v.fallback_after_sec || 120) / 60)} min off the proxy.` : ""}`;
+    } else if (v.mode === "tls" || v.mode === "sv2") {
+      title = esc(k[2]); sub = `The pool connection is encrypted.`;
+    } else {
+      title = `Plain Stratum V1 <span class="t3">· unencrypted</span>`;
+      sub = `Shares go to ${esc(v.pool_host || "the pool")} without encryption. Point the miner at a Stratum V2 proxy on your network to protect it.`;
+    }
+    const svc = h.service ? CONN.chip(h.service === "active", `Service ${esc(h.service)}`) : "";
+    const up = isNum(h.upstream_conns) ? CONN.chip(h.upstream_conns > 0, h.upstream_conns > 0 ? `Pool link up` : `No pool link`) : "";
+    const flow = px.endpoint ? `<div class="sv2c-flow">
+        <div class="sv2c-node">${ic("cpu", "sm")}<div><b>Miner</b><span>${esc(D().miner_host || "LAN")}</span></div></div>
+        <div class="sv2c-link ${onP ? "" : "off"}"><span>V1 · LAN</span></div>
+        <div class="sv2c-node ${h.down ? "bad" : onP ? "on" : ""}">${ic("server", "sm")}<div><b>SV2 proxy${px.name ? " · " + esc(px.name) : ""}</b><span class="mono">${esc(px.endpoint)}</span></div></div>
+        <div class="sv2c-link sv2 ${onP ? "" : "off"}">${ic("lock", "sm")}<span>V2 · encrypted</span></div>
+        <div class="sv2c-node">${ic("globe", "sm")}<div><b>Pool</b><span title="${esc(px.upstream || "")}">${esc(px.upstream || "")}</span></div></div>
+      </div>
+      <div class="sv2c-f">${h.checked_unix ? CONN.chip(h.down ? false : h.listening, h.down ? "Unreachable" : h.listening === false ? "Not answering" : "Accepting miners") + svc + up +
+        `<span class="t3">checked <span data-rel="${h.checked_unix}">${rel(h.checked_unix)}</span>${h.local ? " · on this machine" : ""}</span>` : `<span class="t3">Checking the proxy…</span>`}</div>` : "";
+    el.innerHTML = `<div class="sv2c-h"><div class="integ-ic ${k[0]}">${ic(k[1], "sm")}</div>
+        <div class="grow" style="min-width:0"><div class="integ-t">${title}</div><div class="integ-s">${sub}</div></div>
+        <span class="pill ${k[0]}"><span class="dot"></span>${onP && h.down ? "Proxy down" : onP ? "Protected" : v.uses_proxy ? "Fallback" : v.mode === "plain" ? "Unprotected" : "Encrypted"}</span></div>${flow}`;
   },
 };
 /* Pool integrity: what the pool's public stats credit vs. the miner's own counters (read-only). Never shows the payout address. */
@@ -860,7 +922,7 @@ const INTEG = {
     el.hidden = false;
     const [lv, title, icn] = INTEG.STATE[g.state] || INTEG.STATE.waiting, c = g.credited, m = g.miner || {};
     const bad = g.state === "mismatch" && g.bad_since_unix ? ` · since <span data-rel="${g.bad_since_unix}">${rel(g.bad_since_unix)}</span>` : "";
-    const sch = g.scheme === "tls" ? ["good", "lock", "TLS"] : g.scheme === "sv2" ? ["good", "lock", "Stratum V2"] : ["warn", "lock-open", "Plain Stratum V1 · unencrypted"];
+    const sch = g.scheme === "tls" ? ["good", "lock", "TLS"] : g.scheme === "sv2" ? ["good", "lock", "Stratum V2"] : g.scheme === "sv2proxy" ? ["good", "shield-check", "Stratum V2 via proxy"] : ["warn", "lock-open", "Plain Stratum V1 · unencrypted"];
     const cmp = c ? `<div class="integ-cmp num">
         <div><span>Pool credits · 1 h</span><b>${INTEG.th(c.ths_1h)}</b></div>
         <div><span>Miner reports · 1 h</span><b>${INTEG.th(m.ths_1h || m.ths_5m)}</b></div>
@@ -1223,7 +1285,7 @@ const DASH = {
       <section class="panel panel-pad span-6" id="secShares"><div class="sec-h"><h2>Shares &amp; errors</h2></div><div id="shares">${skList(220)}</div></section>
       <section class="panel panel-pad span-6" id="secPower"><div class="sec-h"><h2>Power <span class="t3">watts</span></h2></div>
         <div class="chart reveal" id="chPow" style="height:150px"><div class="chart-empty"></div></div><div class="list" id="powList" style="margin-top:12px"></div></section>
-      <section class="panel span-7 pools-card" id="secPools"><div class="sec-h panel-pad-h"><h2>Pools</h2></div><div id="poolList"><div class="pool"><div class="sk" style="height:40px;grid-column:1/-1"></div></div></div>
+      <section class="panel span-7 pools-card" id="secPools"><div class="sec-h panel-pad-h"><h2>Pools</h2></div><div class="sv2c sv2c-in" id="poolConn" hidden></div><div id="poolList"><div class="pool"><div class="sk" style="height:40px;grid-column:1/-1"></div></div></div>
         <div class="panel-pad pools-stats"><div class="list two" id="poolStats"></div></div>
         <div class="integ" id="poolInteg" hidden></div></section>
       <section class="panel panel-pad span-5" id="secDevice"><div class="sec-h"><h2>Device</h2></div><div class="list" id="devList"></div>
@@ -1516,7 +1578,7 @@ VIEWS.raw = {
 };
 
 /* ---------------- alerts ---------------- */
-const KIND_ICON = { block: "party-popper", offline: "wifi-off", hashrate: "activity", temp: "thermometer", pool: "network", link: "link", integrity: "shield-check", test: "bell", nearmiss: "crosshair", badge: "award", summary: "calendar-clock", auto: "sliders-horizontal" };
+const KIND_ICON = { block: "party-popper", offline: "wifi-off", hashrate: "activity", temp: "thermometer", pool: "network", link: "link", integrity: "shield-check", sv2: "lock", test: "bell", nearmiss: "crosshair", badge: "award", summary: "calendar-clock", auto: "sliders-horizontal" };
 async function loadAlerts() {
   try {
     const r = await api("/api/alerts");

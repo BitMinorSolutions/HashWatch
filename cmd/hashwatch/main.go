@@ -208,7 +208,14 @@ func main() {
 	integ := app.NewIntegrity(*dir, alerts)
 	integ.Enabled = func() bool { return cfg.AlertOn("integrity") }
 	integ.Version = version
+	integ.Proxies = cfg.SV2Proxies
 	srv.Integrity = integ
+	sv2 := app.NewSV2(cfg.SV2Proxies, alerts)
+	sv2.Enabled = func() bool { return cfg.AlertOn("sv2") }
+	srv.SV2 = sv2
+	if *remote == "" {
+		go sv2.Run(context.Background())
+	}
 	// Lottery stats, public network data (optional, cached) and automations.
 	stats := app.NewStats(*dir)
 	stats.Alerts = alerts
@@ -240,6 +247,7 @@ func main() {
 		alerts.Observe(id, name, snap, hist)
 		if m, ok := cfg.MinerByID(id); !ok || m.Kind != "remote" {
 			integ.Observe(id, name, snap, hist)
+			sv2.Observe(id, name, snap)
 		}
 		stats.Observe(id, name, snap)
 		cut := time.Now().Add(-24 * time.Hour).Unix()

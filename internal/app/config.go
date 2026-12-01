@@ -86,6 +86,8 @@ type ConfigData struct {
 	// PiMode: the Mac app shows the HashWatch at PiURL instead of reading miners itself.
 	PiMode bool   `json:"pi_mode,omitempty"`
 	PiURL  string `json:"pi_url,omitempty"`
+	// SV2ProxyList: Stratum V2 translator proxies on the LAN (nil = DefaultSV2Proxies).
+	SV2ProxyList *[]SV2Proxy `json:"sv2_proxies,omitempty"`
 	// V2 placeholders (unused in v0.5.x, kept so the file format doesn't change later).
 	Locations   []Location   `json:"locations,omitempty"`
 	Plan        string       `json:"plan,omitempty"` // "" / "free"; V2 may add "pro"
