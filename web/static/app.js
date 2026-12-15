@@ -81,6 +81,7 @@ async function api(path, opts = {}) {
 }
 async function askMinerPassword() {
   if (!S.state || !S.state.auth_required) return "";
+  if (isUser()) return promptDialog("Your password", "Enter your " + esc(APP) + " password to confirm this change.", "Password", "password", "Send");
   return promptDialog("Admin password", "Enter your HashWatch admin password. The view-only password will not work.", "Admin password", "password", "Send");
 }
 function tween(el, to, d, suffix = "") {
@@ -198,16 +199,17 @@ function viewShareOnly() {
 function viewLogin() {
   root.innerHTML = `<div class="center"><div class="auth view">
     <img class="auth-logo" src="/assets/icons/icon-192.png" alt="">${TAG ? `<div class="auth-tag">${esc(APP)} · ${esc(TAG)}</div>` : ""}
-    <h1>Welcome back</h1><p class="lead" id="lead">Enter your ${esc(APP)} password.</p>
+    <h1>Welcome back</h1><p class="lead" id="lead">Enter your ${esc(APP)} password. If the owner made you an account, enter your username too.</p>
     <form class="panel" id="f" autocomplete="on">
-      <input type="text" name="username" autocomplete="username" value="${esc(APP)}" class="sr" tabindex="-1" aria-hidden="true">
-      <div id="pwWrap"><label class="f" for="pw" style="margin-top:0">Password</label>
+      <label class="f" for="un" style="margin-top:0">Username <span class="t3">· optional</span></label>
+      <input class="input" id="un" name="username" type="text" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="32" placeholder="Leave blank for the owner password">
+      <div id="pwWrap"><label class="f" for="pw">Password</label>
       <input class="input" id="pw" type="password" autocomplete="current-password" required autofocus></div>
       <div class="err" id="e"></div>
       <button class="btn accent lg block" id="b">Sign in</button>
     </form></div></div>`;
   $("#f").onsubmit = async (ev) => { ev.preventDefault(); const b = $("#b"); b.disabled = true; $("#e").textContent = "";
-    const body = { password: $("#pw").value };
+    const body = { username: $("#un").value.trim(), password: $("#pw").value };
     const r = await fetch("/api/login", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-CSRF-Token": S.csrf || "" }, body: JSON.stringify(body) });
     let j = {}; try { j = await r.json(); } catch (e) {}
     if (r.ok) { boot(); return; }
@@ -384,13 +386,14 @@ function shell() {
     <header class="hdr" id="topbar">
       <div class="hdr-brand">${logo}<span class="brand-t"><b>${esc(APP)}</b>${TAG ? `<small>${esc(TAG)}</small>` : ""}</span></div>
       <span class="hdr-div"></span>
-      <div class="hdr-miner miner-pick"><div class="btnish"><span class="m-txt"><b id="minerTitle">${esc(S.miner.name)}</b><span id="mpSub">${S.miner.kind === "remote" ? "Preview" : esc(S.miner.host + ":" + (S.miner.port || 4028))}</span></span>${ms.length > 1 ? ic("chevron-down", "sm t3") : ""}</div>
-        ${ms.length > 1 ? `<select id="msel" aria-label="Miner">${ms.map(m => `<option value="${esc(m.id)}"${m.id === S.miner.id ? " selected" : ""}>${esc(m.name)}</option>`).join("")}</select>` : ""}</div>
-      ${isView() ? `<span class="pill view-pill">${ic("eye", "sm")}View only</span>` : ""}
+      <div class="hdr-miner miner-pick"><div class="btnish"><span class="m-txt"><b id="minerTitle">${esc(S.miner.name)}</b><span id="mpSub">${S.miner.kind === "remote" ? "Preview" : S.miner.host ? esc(S.miner.host + ":" + (S.miner.port || 4028)) : "Owner's miner"}</span></span>${ms.length > 1 ? ic("chevron-down", "sm t3") : ""}</div>
+        ${ms.length > 1 ? `<select id="msel" aria-label="Miner">${ms.map(m => `<option value="${esc(m.id)}"${m.id === S.miner.id ? " selected" : ""}>${esc(m.name)}${isUser() ? (m.mine ? " · yours" : " · view only") : ""}</option>`).join("")}</select>` : ""}</div>
+      ${isUser() ? `<span class="pill user-pill${isView() ? " is-view" : ""}" title="${isView() ? "View only: this miner isn't assigned to you" : "Signed in with your own account"}">${ic(isView() ? "eye" : "users", "sm")}${isView() ? "View only · " : ""}${esc((S.state.user || {}).name || "")}</span>`
+        : isView() ? `<span class="pill view-pill">${ic("eye", "sm")}View only</span>` : ""}
       <span class="hdr-live" id="hdrLive"><span class="dot warn"></span><span>Connecting…</span></span>
       <span class="grow"></span>
       <div class="top-acts">
-        ${isView() ? "" : `<a class="icon-btn rem-btn" href="#/share" aria-label="Share my dashboard" title="Share my dashboard">${ic("share", "sm")}<em class="rem-dot" id="remDot"></em></a>`}
+        ${isView() || isUser() ? "" : `<a class="icon-btn rem-btn" href="#/share" aria-label="Share my dashboard" title="Share my dashboard">${ic("share", "sm")}<em class="rem-dot" id="remDot"></em></a>`}
         <a class="icon-btn bell-btn" href="#/alerts" aria-label="Alerts" title="Alerts">${ic("bell", "sm")}<em class="badge dot-badge" data-badge></em></a>
         <a class="icon-btn" href="#/settings" aria-label="Settings" title="Settings">${ic("settings", "sm")}</a></div>
     </header>
@@ -1036,14 +1039,14 @@ function wireAdvanced() {
   const ask = async (title, html, okLabel) => {
     if (!S.state.auth_required) { toast("Set an admin password in Settings first.", "bad"); return null; }
     if (!await confirmDialog(title, html + `<p class="fine" style="margin-top:10px">This command is from Canaan's Nano 3S / Avalon Q docs and hasn't been tested on a real Nano 3.</p>`, okLabel)) return null;
-    return promptDialog("Admin password", "Enter your HashWatch admin password. The view-only password will not work.", "Admin password", "password", "Send");
+    return askMinerPassword();
   };
   $("#advPoolGo").onclick = async () => {
     if (!S.can) return;
     const n = S.advPool || 0, url = $("#advURL").value.trim(), typed = $("#advWorker").value.trim(), wpass = $("#advWPass").value;
     const cur = ((D().pools || [])[n] || {}).user || "";
-    const worker = typed || cur;
-    if (!url || !worker) { toast("Enter the pool URL and worker name.", "bad"); return; }
+    const worker = typed || (isUser() ? "" : cur); // a user account never holds the pool user; empty keeps it
+    if (!url || (!worker && !isUser())) { toast("Enter the pool URL and worker name.", "bad"); return; }
     const shown = typed ? esc(typed) : esc(workerLabel(cur, n + 1)) + " (unchanged)";
     const pw = await ask("Save pool " + (n + 1) + "?", `This writes the new URL, worker and password to pool ${n + 1} on the miner. Canaan says the change only takes effect after a reboot.<br><br><span class="mono">${esc(url)}</span><br>${shown}`, "Save pool");
     if (!pw) return;
@@ -1486,7 +1489,7 @@ VIEWS.raw = {
 };
 
 /* ---------------- alerts ---------------- */
-const KIND_ICON = { block: "party-popper", offline: "wifi-off", hashrate: "activity", temp: "thermometer", pool: "network", link: "link", test: "bell", nearmiss: "crosshair", badge: "award", summary: "calendar-clock", auto: "sliders-horizontal" };
+const KIND_ICON = { block: "party-popper", offline: "wifi-off", hashrate: "activity", temp: "thermometer", pool: "network", link: "link", test: "bell", nearmiss: "crosshair", badge: "award", summary: "calendar-clock", auto: "sliders-horizontal", user: "users" };
 async function loadAlerts() {
   try {
     const r = await api("/api/alerts");
@@ -1657,6 +1660,7 @@ const setH = (icn, title, desc, right) => `<div class="set-h"><div class="set-ic
 VIEWS.settings = {
   build: () => {
     const st = S.state, locked = st.locked;
+    if (isUser()) return userSettingsHTML();
     if (isView()) return `<div class="banner">${ic("eye", "sm")}<div><b>View-only access.</b> You can watch everything, but the owner's settings, controls and sharing can't be changed from here.</div></div>
       <div class="cols set-cols"><div class="span-7 set-col"><section class="panel panel-pad" id="funSet">${skList(200)}</section></div>
       <div class="span-5 set-col"><section class="panel panel-pad">${setH("info", "About", TAG ? esc(TAG) : "")}<p class="t2" style="margin:0;font-size:13.5px;line-height:1.55">${esc(APP)} ${esc(st.version || "")} · view-only.</p>
@@ -1668,6 +1672,7 @@ VIEWS.settings = {
         <section class="panel panel-pad" id="tsSet" hidden></section>
         <section class="panel panel-pad" id="secSet"><div class="sk" style="height:220px"></div></section>
         <section class="panel panel-pad" id="sessSet"><div class="sk" style="height:120px"></div></section>
+        <section class="panel panel-pad" id="usersSet"><div class="sk" style="height:160px"></div></section>
         <section class="panel panel-pad" id="autoFeat"><div class="sk" style="height:220px"></div></section>
         <section class="panel panel-pad" id="alertsSet"><div class="sk" style="height:220px"></div></section>
         <section class="panel panel-pad" id="ntfySet"><div class="sk" style="height:220px"></div></section>
@@ -1693,6 +1698,7 @@ VIEWS.settings = {
   },
   wire: () => {
     const st = S.state, locked = st.locked;
+    if (isUser()) return userSettingsWire();
     if (isView()) { $("#so").onclick = async () => { await api("/api/logout", { method: "POST", body: {} }); boot(); }; loadFeatures(); return; }
     $$("[data-del]").forEach(b => b.onclick = async () => { if (!await confirmDialog("Remove this miner?", "Its chart history is deleted too.", "Remove")) return;
       try { await api("/api/miners/" + encodeURIComponent(b.dataset.del), { method: "DELETE", headers: { "Content-Type": "application/json" } }); boot(); } catch (e) { toast(e.message, "bad"); } });
@@ -1714,7 +1720,7 @@ VIEWS.settings = {
       root.innerHTML = `<div class="center"><div class="auth view"><img class="auth-logo" src="/assets/icons/icon-192.png" alt="">${TAG ? `<div class="auth-tag">${esc(APP)} · ${esc(TAG)}</div>` : ""}
         <h1>${esc(APP)} has stopped</h1><p class="lead">You can close this tab. To start it again, open ${esc(APP)} from Applications (or run it again).</p></div></div>`;
     };
-    S.remForm = false; remoteLoad(); alertsSetUI(); ntfyLoad(); secLoad(); sessLoad(); S.rules = null; autoSetUI(); funSetUI(); accessUI(); updateSetUI(); loadFeatures();
+    S.remForm = false; remoteLoad(); alertsSetUI(); ntfyLoad(); secLoad(); sessLoad(); usersLoad(); S.rules = null; autoSetUI(); funSetUI(); accessUI(); updateSetUI(); loadFeatures();
     const q = location.hash.split("?")[1]; if (q) setTimeout(() => { const t = $({ alerts: "#alertsSet", ntfy: "#ntfySet", remote: "#remoteSet", auto: "#autoFeat", security: "#secSet" }[q] || null); if (t) t.scrollIntoView({ block: "start", behavior: "smooth" }); }, 120);
   },
 };
@@ -1944,7 +1950,9 @@ function pct(p) { if (!isNum(p) || p <= 0) return "0%"; p *= 100; if (p >= 1) re
 function yrs(y) { if (!isNum(y) || y <= 0) return "—"; if (y < 1 / 12) return Math.round(y * 365) + " days"; if (y < 2) return (y * 12).toFixed(0) + " months"; return words(y) + " years"; }
 const usd = (v) => isNum(v) && v > 0 ? "$" + Math.round(v).toLocaleString() : "—";
 const btc = (sat) => isNum(sat) ? (sat / 1e8).toFixed(3) + " BTC" : "—";
-const isView = () => !!(S.state && S.state.view_only);
+// A user account (owner-made sign-in) is view-only on miners that aren't assigned to it.
+const isUser = () => !!(S.state && S.state.role === "user");
+const isView = () => !!(S.state && (S.state.view_only || (isUser() && !(S.miner && S.miner.mine))));
 // Undecided features: one server switch each in internal/app/optional.go; their UI is tagged OPTIONAL:<name>.
 const opt = (k) => !(S.state && S.state.optional && S.state.optional[k] === false);
 
@@ -2156,6 +2164,69 @@ function secUI() {
   on("vpBtn", async () => { const pw = await promptDialog("View-only password", "Anyone who signs in with this can see the dashboard but can't change anything. Leave empty to remove it.", "View-only password", "password", "Save", true); if (pw == null) return;
     try { S.sec = await api("/api/security/view", { method: "POST", body: { password: pw } }); toast(pw ? "View-only password saved" : "View-only password removed"); secUI(); } catch (e) { toast(e.message, "bad"); } });
 }
+/* ---------------- settings: user accounts (owner) ---------------- */
+async function usersLoad() { if (!$("#usersSet")) return; try { S.users = (await api("/api/users")).users || []; } catch (e) { S.users = null; } usersUI(); }
+function usersUI() {
+  const el = $("#usersSet"); if (!el) return;
+  const st = S.state, need = !st.auth_required, locked = st.locked || need, dis = locked ? " disabled" : "";
+  const ms = (st.miners || []).filter(m => m.kind !== "remote"), U = S.users || [];
+  const nameOf = (id) => (ms.find(m => m.id === id) || {}).name || "a removed miner";
+  const boxes = (sel, attr) => ms.map(m => `<label class="chk"><input type="checkbox" ${attr}="${esc(m.id)}"${sel.includes(m.id) ? " checked" : ""}${dis}><i>${ic("check", "sm")}</i><span>${esc(m.name)}</span></label>`).join("");
+  el.innerHTML = setH("users", "Users", `Give a friend their own sign-in. They can watch every miner, and fully control only the miners you tick. Your passwords, sharing, Tailscale, updates and notifications stay yours.`) +
+    (need ? `<div class="notice-s">${ic("lock", "sm")}<span>Set your admin password first.</span></div>` : "") +
+    `<div class="user-list">${U.length ? U.map(u => `<div class="user-row${u.disabled ? " off" : ""}" data-u="${esc(u.id)}">
+        <div class="user-top"><div class="user-av">${esc((u.name || "?").slice(0, 1).toUpperCase())}</div>
+          <div class="user-t"><b>${esc(u.name)}</b><span>${u.disabled ? "Turned off · can't sign in" : u.miners.length ? "Controls " + esc(u.miners.map(nameOf).join(", ")) : "Watch only · no miners assigned"}${u.sessions && !u.disabled ? ` · ${u.sessions} signed in` : ""}</span></div>
+          <span class="pill ${u.disabled ? "warn" : "good"}">${u.disabled ? "Off" : "Active"}</span></div>
+        <div class="user-sub">Can control</div>
+        <div class="user-miners">${boxes(u.miners || [], "data-m")}</div>
+        <div class="user-acts"><button class="btn ghost sm" data-a="pw"${dis}>${ic("key-round", "sm")}Reset password</button><button class="btn ghost sm" data-a="toggle"${dis}>${ic(u.disabled ? "circle-check" : "lock", "sm")}${u.disabled ? "Turn on" : "Turn off"}</button><span class="grow"></span><button class="btn danger sm" data-a="del"${dis}>Delete</button></div>
+      </div>`).join("") : `<p class="fine" style="margin:0">No users yet. Everyone else signs in with your admin or view-only password.</p>`}</div>
+    ${locked ? "" : `<details class="disclose"${U.length ? "" : " open"}><summary>${ic("plus", "sm")}Add a user</summary><form id="uaF" autocomplete="off" style="padding-top:12px">
+      <label class="f" style="margin-top:0" for="uaN">Username</label><input class="input" id="uaN" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="e.g. Grumpy" required>
+      <label class="f" for="uaP">Password</label><input class="input" id="uaP" type="password" autocomplete="new-password" minlength="6" required>
+      <span class="f">Can control</span><div class="user-miners">${boxes([], "data-nm")}</div>
+      <div class="err" id="uaE"></div><button class="btn accent block" style="margin-top:12px">${ic("plus", "sm")}Add user</button></form></details>`}
+    <p class="fine">Users sign in with their username from your home network or Tailscale. Every change they make to a miner asks for their password again and shows up in Alerts with their name. Turning an account off, deleting it or resetting its password signs them out at once.</p>`;
+  const put = async (id, body, msg) => { try { S.users = (await api("/api/users/" + encodeURIComponent(id), { method: "POST", body })).users; toast(msg); } catch (e) { toast(e.message, "bad"); } usersUI(); };
+  $$(".user-row", el).forEach(row => {
+    const id = row.dataset.u, u = U.find(x => x.id === id) || {};
+    $$("[data-m]", row).forEach(cb => cb.onchange = () => put(id, { miners: $$("[data-m]", row).filter(x => x.checked).map(x => x.dataset.m) }, "Miners updated for " + u.name));
+    row.onclick = async (e) => { const b = e.target.closest("[data-a]"); if (!b) return;
+      if (b.dataset.a === "pw") { const pw = await promptDialog("New password for " + u.name, "They'll be signed out everywhere and use this password from now on. At least 6 characters.", "New password", "password", "Save"); if (pw == null) return; put(id, { password: pw }, "Password reset for " + u.name); }
+      if (b.dataset.a === "toggle") { if (!u.disabled && !await confirmDialog("Turn off " + u.name + "?", "They're signed out right away and can't sign in until you turn the account back on.", "Turn off")) return; put(id, { disabled: !u.disabled }, u.disabled ? u.name + " can sign in again" : u.name + " is turned off"); }
+      if (b.dataset.a === "del") { if (!await confirmDialog("Delete " + u.name + "?", "They're signed out right away. Their miners stay in " + esc(APP) + ".", "Delete")) return;
+        try { S.users = (await api("/api/users/" + encodeURIComponent(id), { method: "DELETE", body: {} })).users; toast(u.name + " deleted"); } catch (er) { toast(er.message, "bad"); } usersUI(); } };
+  });
+  const f = $("#uaF"); if (f) f.onsubmit = async (e) => { e.preventDefault(); $("#uaE").textContent = "";
+    const body = { name: $("#uaN").value.trim(), password: $("#uaP").value, miners: $$("[data-nm]", f).filter(x => x.checked).map(x => x.dataset.nm) };
+    try { S.users = (await api("/api/users", { method: "POST", body })).users; toast("Added " + body.name); usersUI(); } catch (er) { $("#uaE").textContent = er.message; } };
+}
+/* ---------------- settings: a user account's own page ---------------- */
+function userSettingsHTML() {
+  const st = S.state, me = (st.user || {}).name || "", ms = (st.miners || []);
+  return `<div class="banner">${ic("users", "sm")}<div><b>Signed in as ${esc(me)}.</b> You can watch every miner here and fully control the ones assigned to you. The owner's settings, passwords and sharing stay with the owner.</div></div>
+    <div class="cols set-cols"><div class="span-7 set-col">
+      <section class="panel panel-pad" id="autoFeat">${skList(200)}</section></div>
+    <div class="span-5 set-col">
+      <section class="panel panel-pad">${setH("server", "Miners", "")}
+        <div class="list">${ms.map(m => `<div class="row-kv"><span style="flex-direction:column;align-items:flex-start;gap:0"><b style="color:var(--t1);font-weight:550">${esc(m.name)}</b><span class="mono t3">${m.mine && m.host ? esc(m.host + ":" + (m.port || 4028)) : "Owner's miner"}</span></span>${m.mine ? `<span class="pill good">${ic("sliders-horizontal", "sm")}You control</span>` : `<span class="pill">${ic("eye", "sm")}View only</span>`}</div>`).join("")}</div>
+        <p class="fine">Only the owner can add, remove or reassign miners.</p></section>
+      <section class="panel panel-pad">${setH("lock", "My password", "Changing it signs you out on your other devices.")}
+        <form id="mpF"><input type="text" autocomplete="username" value="${esc(me)}" class="sr" tabindex="-1" aria-hidden="true">
+          <label class="f" style="margin-top:0" for="mpC">Current password</label><input class="input" id="mpC" type="password" autocomplete="current-password" required>
+          <label class="f" for="mpN">New password</label><input class="input" id="mpN" type="password" autocomplete="new-password" minlength="6" required>
+          <div class="err" id="mpE"></div><button class="btn ghost block" style="margin-top:12px">Update password</button></form></section>
+      <section class="panel panel-pad">${setH("info", "About", TAG ? esc(TAG) : "")}<p class="t2" style="margin:0;font-size:13.5px;line-height:1.55">${esc(APP)} ${esc(st.version || "")} · signed in as ${esc(me)}.</p>
+        <button class="btn ghost block" id="so" style="margin-top:16px">${ic("log-out", "sm")}Sign out</button></section></div></div>`;
+}
+function userSettingsWire() {
+  $("#so").onclick = async () => { await api("/api/logout", { method: "POST", body: {} }); boot(); };
+  $("#mpF").onsubmit = async (e) => { e.preventDefault(); $("#mpE").textContent = "";
+    try { await api("/api/me/password", { method: "POST", body: { current: $("#mpC").value, new: $("#mpN").value } }); toast("Password updated", "good", "Your other devices were signed out."); $("#mpC").value = $("#mpN").value = ""; }
+    catch (er) { $("#mpE").textContent = er.message; } };
+  S.rules = null; autoSetUI(); loadFeatures();
+}
 function sessUI() {
   const el = $("#sessSet"); if (!el) return;
   const locked = S.state.locked, remoteOn = !!(S.rem && S.rem.enabled);
@@ -2193,7 +2264,7 @@ function autoSetUI() {
       <button type="button" class="icon-btn rm" aria-label="Remove rule"${dis}>${ic("trash-2", "sm")}</button></div>`;
   S.rules = S.rules || (sc.rules || []).map(r => ({ ...r, days: [...(r.days || [])] }));
   el.innerHTML = setH("sliders-horizontal", "Automations", `Let ${esc(APP)} look after the miner while you're away. <b>All off by default</b>: installing ${esc(APP)} never changes your miner until you turn one on here.`) +
-    (can ? "" : `<div class="notice-s">${ic("lock", "sm")}<span>${S.state.locked ? "Locked in the preview." : isView() ? "View-only access." : "Only from your own copy on your home network."}</span></div>`) +
+    (can ? "" : `<div class="notice-s">${ic("lock", "sm")}<span>${S.state.locked ? "Locked in the preview." : isView() ? (isUser() ? "View only: " + esc(S.miner.name) + " isn't assigned to you. Pick your own miner at the top to set its automations." : "View-only access.") : "Only from your own copy on your home network."}</span></div>`) +
     `<div class="toggles">
     <div class="tg-row"><div class="tg-ic">${ic("calendar-clock", "sm")}</div><div class="tg-t"><b>Work speed schedule</b><span>${sc.on && F.schedule_now ? `On · ${F.schedule_now.mode ? "now " + cap(F.schedule_now.mode) : "no rule matches right now"}` : "Run quieter at night or while you're home, faster when you're out."}</span></div>${sw("auSched", sc.on, !can, "Schedule")}</div>
     <div class="au-body${sc.on ? " open" : ""}" id="schedBody"><div id="rules">${S.rules.map(rule).join("")}</div>

@@ -441,6 +441,9 @@ func (p *Poller) RoundView(id string) *mining.RoundView {
 	return p.Rounds.View(id)
 }
 
+// ctlGap is the minimum time between two changes to one miner (a var so tests can shorten it).
+var ctlGap = 3 * time.Second
+
 var ErrNoControl = fmt.Errorf("this miner can't be controlled from here")
 
 // Control runs one control action against a direct (CGMiner) miner, then re-reads it.
@@ -459,7 +462,7 @@ func (p *Poller) Control(id string, do func(source.Controller) (cgminer.Result, 
 		return cgminer.Result{}, nil, fmt.Errorf("another change is still being applied")
 	}
 	defer st.ctlMu.Unlock()
-	if wait := 3*time.Second - time.Since(st.lastCtl); wait > 0 {
+	if wait := ctlGap - time.Since(st.lastCtl); wait > 0 {
 		return cgminer.Result{}, nil, fmt.Errorf("wait a few seconds between changes")
 	}
 	st.lastCtl = time.Now()

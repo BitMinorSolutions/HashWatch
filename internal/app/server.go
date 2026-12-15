@@ -110,7 +110,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/sessions/revoke", s.auth(s.mutating(s.sessionsRevoke)))
 	mux.HandleFunc("GET /api/lottery", s.auth(s.lotteryGet))
 	mux.HandleFunc("GET /api/features", s.auth(s.featuresGet))
-	mux.HandleFunc("POST /api/features", s.auth(s.mutating(s.featuresSet)))
+	mux.HandleFunc("POST /api/features", s.auth(s.minerWrite(s.featuresSet)))
 	mux.HandleFunc("POST /api/privacy", s.auth(s.admin(s.privacySet)))
 	mux.HandleFunc("POST /api/prefs", s.auth(s.admin(s.prefsSet)))
 	mux.HandleFunc("GET /api/update", s.auth(s.adminOnly(s.updateStatus)))
@@ -125,11 +125,17 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/ntfy/qr.svg", s.auth(s.adminOnly(s.ntfyQR)))
 	mux.HandleFunc("POST /api/ntfy", s.auth(s.admin(s.ntfySet)))
 	mux.HandleFunc("POST /api/ntfy/test", s.auth(s.admin(s.ntfyTest)))
-	mux.HandleFunc("POST /api/control/workmode", s.auth(s.mutating(s.ctlWorkmode)))
-	mux.HandleFunc("POST /api/control/led", s.auth(s.mutating(s.ctlLED)))
-	mux.HandleFunc("POST /api/control/fan", s.auth(s.mutating(s.ctlFan)))
-	mux.HandleFunc("POST /api/control/pool", s.auth(s.admin(s.ctlPool)))
-	mux.HandleFunc("POST /api/control/reboot", s.auth(s.admin(s.ctlReboot)))
+	mux.HandleFunc("POST /api/control/workmode", s.auth(s.minerWrite(s.ctlWorkmode)))
+	mux.HandleFunc("POST /api/control/led", s.auth(s.minerWrite(s.ctlLED)))
+	mux.HandleFunc("POST /api/control/fan", s.auth(s.minerWrite(s.ctlFan)))
+	mux.HandleFunc("POST /api/control/pool", s.auth(s.minerAdmin(s.ctlPool)))
+	mux.HandleFunc("POST /api/control/reboot", s.auth(s.minerAdmin(s.ctlReboot)))
+	// Per-user accounts: the owner manages them; a user may only change their own password.
+	mux.HandleFunc("GET /api/users", s.auth(s.adminOnly(s.usersGet)))
+	mux.HandleFunc("POST /api/users", s.auth(s.admin(s.userAdd)))
+	mux.HandleFunc("POST /api/users/{id}", s.auth(s.admin(s.userSet)))
+	mux.HandleFunc("DELETE /api/users/{id}", s.auth(s.admin(s.userDel)))
+	mux.HandleFunc("POST /api/me/password", s.auth(s.minerWrite(s.mePassword)))
 	s.handler = s.csrfWrap(secHeaders(mux))
 	s.mu.Unlock()
 	return s.handler
@@ -190,12 +196,44 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 }
 
 // mutating guards settings changes: same-origin JSON only, and never in demo mode.
-func (s *Server) mutating(h http.HandlerFunc) http.HandlerFunc { return s.mutatingFirst(false, h) }
+// User accounts are refused: they may only use minerWrite / minerAdmin routes.
+func (s *Server) mutating(h http.HandlerFunc) http.HandlerFunc {
+	return s.mutatingRole(false, false, h)
+}
+
+// minerWrite is mutating, but also lets a user account through (from the home
+// network or Tailscale only). The handler must still check the miner is theirs
+// (minerAllowed / canControlBy).
+func (s *Server) minerWrite(h http.HandlerFunc) http.HandlerFunc {
+	return s.mutatingRole(false, true, func(w http.ResponseWriter, r *http.Request) {
+		if s.role(r) == RoleUser && !IsLocal(r) {
+			writeJSON(w, 403, map[string]string{"error": "For safety, this can only be changed from your home network."})
+			return
+		}
+		h(w, r)
+	})
+}
+
+// minerAdmin is admin (home network / Tailscale only) for miner commands, and
+// lets user accounts through for the miners assigned to them.
+func (s *Server) minerAdmin(h http.HandlerFunc) http.HandlerFunc {
+	return s.minerWrite(func(w http.ResponseWriter, r *http.Request) {
+		if !IsLocal(r) {
+			writeJSON(w, 403, map[string]string{"error": "For safety, this can only be changed from your home network."})
+			return
+		}
+		h(w, r)
+	})
+}
 
 // mutatingFirst is mutating; with firstPassword set, a home-network or
 // Tailscale device may also write while no password exists (only used for
 // setting the first admin password).
 func (s *Server) mutatingFirst(firstPassword bool, h http.HandlerFunc) http.HandlerFunc {
+	return s.mutatingRole(firstPassword, false, h)
+}
+
+func (s *Server) mutatingRole(firstPassword, allowUser bool, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if s.Locked {
 			writeJSON(w, 403, map[string]string{"error": "Settings are locked in this preview."})
@@ -207,6 +245,10 @@ func (s *Server) mutatingFirst(firstPassword bool, h http.HandlerFunc) http.Hand
 		}
 		if s.role(r) == RoleView {
 			writeJSON(w, 403, map[string]string{"error": ErrViewOnly})
+			return
+		}
+		if s.role(r) == RoleUser && !allowUser {
+			writeJSON(w, 403, map[string]string{"error": ErrUserScope})
 			return
 		}
 		if sfs := r.Header.Get("Sec-Fetch-Site"); sfs != "" && sfs != "same-origin" {
@@ -335,11 +377,16 @@ func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 		out["password_first"] = true
 		out["password_first_ok"] = CanSetFirstPassword(r)
 	}
-	if role == RoleAdmin || (ok && !s.Locked && role != RoleView) {
+	if role == RoleAdmin || (ok && !s.Locked && role != RoleView && role != RoleUser) {
 		out["update"] = s.updateBrief()
 	}
 	if s.Install.Offer && !s.Cfg.MoveDeclined && IsLocal(r) {
 		out["install"] = s.Install
+	}
+	var me UserAccount
+	if role == RoleUser {
+		me, _ = s.currentUser(r)
+		out["user"] = map[string]any{"name": me.Name}
 	}
 	if ok {
 		var ms []map[string]any
@@ -348,7 +395,14 @@ func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 			if s.Poll != nil {
 				snap = s.Poll.Latest(m.ID)
 			}
-			ms = append(ms, map[string]any{"id": m.ID, "name": displayMinerName(m, snap), "host": m.Host, "port": m.Port, "kind": m.Kind})
+			row := map[string]any{"id": m.ID, "name": displayMinerName(m, snap), "host": m.Host, "port": m.Port, "kind": m.Kind}
+			if role == RoleUser { // a user sees the address of their own miners only
+				row["mine"] = me.owns(m.ID)
+				if !me.owns(m.ID) {
+					row["host"], row["port"] = "", 0
+				}
+			}
+			ms = append(ms, row)
 		}
 		out["miners"] = ms
 		out["setup_needed"] = len(ms) == 0
@@ -389,8 +443,8 @@ func (s *Server) live(w http.ResponseWriter, r *http.Request) {
 		data = model.RedactSnapshotForView(v.Latest)
 	}
 	out := map[string]any{"server_time": time.Now().Unix(), "data": data, "last_ok": v.LastOK,
-		"last_err": v.LastErr, "history": v.History, "poll_seconds": v.Poll, "next_poll_unix": v.NextAt, "can_control": s.canControl(id) && s.role(r) == RoleAdmin,
-		"local_viewer": IsLocal(r), "view_only": s.role(r) == RoleView}
+		"last_err": v.LastErr, "history": v.History, "poll_seconds": v.Poll, "next_poll_unix": v.NextAt, "can_control": s.canControlBy(r, id),
+		"local_viewer": IsLocal(r), "view_only": s.role(r) == RoleView || (s.role(r) == RoleUser && !s.canControlBy(r, id))}
 	if s.role(r) == RoleAdmin {
 		out["remote"] = s.remoteBrief()
 	}
@@ -533,6 +587,7 @@ func (s *Server) delMiner(w http.ResponseWriter, r *http.Request) {
 	}
 	s.Cfg.Miners = keep
 	s.Cfg.mu.Unlock()
+	s.Cfg.dropMinerFromUsers(id)
 	s.Cfg.Save()
 	s.Poll.Stop(id)
 	if s.Stats != nil {
@@ -605,12 +660,17 @@ func (s *Server) canControl(id string) bool {
 	return false
 }
 
-func (s *Server) ctlReply(w http.ResponseWriter, res cgminer.Result, snap *model.Snapshot, err error) {
+func (s *Server) ctlReply(w http.ResponseWriter, r *http.Request, res cgminer.Result, snap *model.Snapshot, err error) {
 	out := map[string]any{"ok": err == nil && res.OK, "status": res.Status, "message": res.Message, "sent": res.Sent}
 	if snap != nil {
 		out["control"] = snap.Control
 		out["data"] = snap
+		if s.role(r) != RoleAdmin { // payout addresses never reach a user account
+			out["data"] = model.RedactSnapshotForView(snap)
+			scrubLivePayouts(out, snap)
+		}
 	}
+
 	switch {
 	case err == ErrNoControl:
 		writeJSON(w, 403, map[string]string{"error": err.Error()})
@@ -637,11 +697,10 @@ func (s *Server) ctlWorkmode(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "mode must be low, medium or high"})
 		return
 	}
-	if !s.requireMinerPassword(w, b.Password) {
+	if !s.requireMinerPassword(w, r, b.Password) {
 		return
 	}
-	if !s.canControl(b.Miner) {
-		writeJSON(w, 403, map[string]string{"error": ErrNoControl.Error()})
+	if !s.minerAllowed(w, r, b.Miner) {
 		return
 	}
 	res, snap, err := s.Poll.Control(b.Miner, func(c source.Controller) (cgminer.Result, error) {
@@ -651,7 +710,8 @@ func (s *Server) ctlWorkmode(w http.ResponseWriter, r *http.Request) {
 		}
 		return res, err
 	}, nil)
-	s.ctlReply(w, res, snap, err)
+	s.auditOK(r, b.Miner, res, err, "set the work speed to "+strings.ToLower(b.Mode))
+	s.ctlReply(w, r, res, snap, err)
 }
 
 func (s *Server) ctlLED(w http.ResponseWriter, r *http.Request) {
@@ -661,7 +721,7 @@ func (s *Server) ctlLED(w http.ResponseWriter, r *http.Request) {
 		Temper                       *int
 	}
 	json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&b)
-	if !s.requireMinerPassword(w, b.Password) {
+	if !s.requireMinerPassword(w, r, b.Password) {
 		return
 	}
 	eff := -1
@@ -678,8 +738,7 @@ func (s *Server) ctlLED(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": err.Error()})
 		return
 	}
-	if !s.canControl(b.Miner) {
-		writeJSON(w, 403, map[string]string{"error": ErrNoControl.Error()})
+	if !s.minerAllowed(w, r, b.Miner) {
 		return
 	}
 	br, tp := b.Brightness, temper
@@ -696,7 +755,8 @@ func (s *Server) ctlLED(w http.ResponseWriter, r *http.Request) {
 			s.Auto.LightChanged(b.Miner)
 		}
 	}
-	s.ctlReply(w, res, snap, err)
+	s.auditOK(r, b.Miner, res, err, "changed the light")
+	s.ctlReply(w, r, res, snap, err)
 }
 
 func (s *Server) ctlFan(w http.ResponseWriter, r *http.Request) {
@@ -724,11 +784,10 @@ func (s *Server) ctlFan(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "mode must be auto or cooler"})
 		return
 	}
-	if !s.requireMinerPassword(w, b.Password) {
+	if !s.requireMinerPassword(w, r, b.Password) {
 		return
 	}
-	if !s.canControl(b.Miner) {
-		writeJSON(w, 403, map[string]string{"error": ErrNoControl.Error()})
+	if !s.minerAllowed(w, r, b.Miner) {
 		return
 	}
 	ok := s.Cfg.updateMiner(b.Miner, func(m *Miner) {
@@ -750,7 +809,8 @@ func (s *Server) ctlFan(w http.ResponseWriter, r *http.Request) {
 	if err == nil && res.OK && mode == "cooler" {
 		s.Fan.ClearPending(b.Miner)
 	}
-	s.ctlReply(w, res, snap, err)
+	s.auditOK(r, b.Miner, res, err, "set the fan to "+mode)
+	s.ctlReply(w, r, res, snap, err)
 }
 
 // quit answers first, then shuts down (tunnel, history, instance file) and exits.
@@ -770,6 +830,10 @@ func (s *Server) quit(w http.ResponseWriter, r *http.Request) {
 // but only same-origin JSON from this computer's network (never through a tunnel).
 func (s *Server) quitGuard(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if s.role(r) == RoleUser {
+			writeJSON(w, 403, map[string]string{"error": ErrUserScope})
+			return
+		}
 		if sfs := r.Header.Get("Sec-Fetch-Site"); sfs != "" && sfs != "same-origin" {
 			writeJSON(w, 403, map[string]string{"error": "cross-site request"})
 			return
