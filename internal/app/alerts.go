@@ -154,6 +154,24 @@ func (a *Alerts) Fire(al Alert) (Alert, bool) {
 	return al, true
 }
 
+// Log keeps an entry in the history only: no desktop or phone notification,
+// whatever the alert switches say (used for the per-user audit trail).
+func (a *Alerts) Log(al Alert) Alert {
+	a.mu.Lock()
+	a.seq++
+	if ns := a.Now().UnixMilli(); ns > a.seq {
+		a.seq = ns
+	}
+	al.ID, al.T = a.seq, a.Now().Unix()
+	a.items = append(a.items, al)
+	if len(a.items) > alertsMax {
+		a.items = a.items[len(a.items)-alertsMax:]
+	}
+	a.mu.Unlock()
+	a.save()
+	return al
+}
+
 // Record always keeps the alert in the history, and sends the desktop / phone
 // notification only when its kind is turned on.
 func (a *Alerts) Record(al Alert) Alert {

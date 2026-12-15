@@ -159,7 +159,7 @@ func (s *Server) featuresGet(w http.ResponseWriter, r *http.Request) {
 	}
 	hot, fromMiner := auto.HotPoint(target)
 	fc := o.Failover.Cfg()
-	out := map[string]any{"opts": o, "fun": fun, "privacy": priv, "can_control": s.canControl(id) && s.role(r) == RoleAdmin,
+	out := map[string]any{"opts": o, "fun": fun, "privacy": priv, "can_control": s.canControlBy(r, id),
 		"heat":         map[string]any{"hot_c": hot, "from_miner": fromMiner, "fallback_c": auto.FallbackHotC},
 		"failover_eff": map[string]any{"dead_min": fc.DeadFor.Minutes(), "cool_min": fc.Cooldown.Minutes(), "return_min": fc.ReturnAfter.Minutes()},
 	}
@@ -186,8 +186,11 @@ func (s *Server) featuresSet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	minerOpts := b.Schedule != nil || b.Failover != nil || b.Light != nil
-	if minerOpts && !s.canControl(b.Miner) {
-		writeJSON(w, 403, map[string]string{"error": ErrNoControl.Error()})
+	if b.Fun != nil && s.role(r) == RoleUser { // lottery / summary settings are the owner's
+		writeJSON(w, 403, map[string]string{"error": ErrUserScope})
+		return
+	}
+	if minerOpts && !s.minerAllowed(w, r, b.Miner) {
 		return
 	}
 	bad := func(msg string) { writeJSON(w, 400, map[string]string{"error": msg}) }
@@ -275,6 +278,9 @@ func (s *Server) featuresSet(w http.ResponseWriter, r *http.Request) {
 	if err := s.Cfg.Save(); err != nil {
 		writeJSON(w, 500, map[string]string{"error": err.Error()})
 		return
+	}
+	if minerOpts && s.role(r) == RoleUser {
+		s.auditUser(r, b.Miner, "changed automations")
 	}
 	s.featuresGet(w, withMiner(r, b.Miner))
 }
