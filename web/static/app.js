@@ -129,7 +129,7 @@ async function loadSprite() {
 }
 async function boot() {
   clearInterval(S.timer); await loadSprite();
-  try { S.state = await api("/api/state"); if (S.state && S.state.csrf) S.csrf = S.state.csrf; }
+  try { S.state = await api("/api/state"); if (S.state && S.state.csrf) S.csrf = S.state.csrf; if (S.state && S.state.fleet) S.fleet = S.state.fleet; }
   catch (e) { root.innerHTML = `<div class="center"><div class="auth"><h1>Can't reach ${esc(APP)}</h1><p class="lead">${esc(e.message)}</p></div></div>`; return; }
   const pi = S.state.pi, view = new URLSearchParams(location.search).get("view");
   if (pi && pi.mode && view !== "pi") return viewPiReconnect(); // this Mac shows the Pi: landing here means the Pi didn't answer
@@ -189,13 +189,13 @@ function moveOffer() {
 
 /* ---------------- login / setup ---------------- */
 // Through the share tunnel with no (or an expired) share-link session: there is nothing to sign in to.
-function viewShareOnly() {
+function viewShareOnly() { document.body.classList.remove("dash-v31");
   root.innerHTML = `<div class="center"><div class="auth view">
     <img class="auth-logo" src="/assets/icons/icon-192.png" alt="">${TAG ? `<div class="auth-tag">${esc(APP)} · ${esc(TAG)}</div>` : ""}
     <h1>This ${esc(APP)} is shared by link only</h1>
     <p class="lead">Open the share link you were sent to watch this dashboard. If it stopped working, the owner turned sharing off or made a new link: ask them for the current one.</p></div></div>`;
 }
-function viewLogin() {
+function viewLogin() { document.body.classList.remove("dash-v31");
   root.innerHTML = `<div class="center"><div class="auth view">
     <img class="auth-logo" src="/assets/icons/icon-192.png" alt="">${TAG ? `<div class="auth-tag">${esc(APP)} · ${esc(TAG)}</div>` : ""}
     <h1>Welcome back</h1><p class="lead" id="lead">Enter your ${esc(APP)} password.</p>
@@ -238,7 +238,7 @@ function wireMinerForm(id, done) {
       $$("button", out).forEach(x => x.onclick = () => { $("#" + id + "-ip").value = x.dataset.h; go(x.dataset.h, ""); });
     } catch (e) { out.innerHTML = `<div class="err">${esc(e.message)}</div>`; } finally { b.disabled = false; b.innerHTML = ic("radar") + "Scan my network"; } };
 }
-function viewSetup() {
+function viewSetup() { document.body.classList.remove("dash-v31");
   if (S.state.pi && !S.setupHere) return viewSetupChoice();
   if (S.state.password_first) return viewSetupPassword();
   root.innerHTML = `<div class="center"><div class="auth wide view">
@@ -255,7 +255,7 @@ function viewSetup() {
 
 // First step of setup from another device (phone, Mac app showing the Pi):
 // changes from other devices need an admin password, so set it before the miner.
-function viewSetupPassword() {
+function viewSetupPassword() { document.body.classList.remove("dash-v31");
   const ok = S.state.password_first_ok;
   root.innerHTML = `<div class="center"><div class="auth view">
     <img class="auth-logo" src="/assets/icons/icon-192.png" alt="">${TAG ? `<div class="auth-tag">${esc(APP)} · ${esc(TAG)}</div>` : ""}
@@ -283,7 +283,7 @@ const hostOf = (u) => String(u || "").replace(/^https?:\/\//, "");
 const thisPC = (cap) => { const w = (S.state.pi && S.state.pi.os === "windows") ? "this PC" : "this Mac"; return cap ? w[0].toUpperCase() + w.slice(1) : w; };
 function setView(v) { const q = new URLSearchParams(location.search); v ? q.set("view", v) : q.delete("view"); const t = q.toString(); history.replaceState(null, "", location.pathname + (t ? "?" + t : "")); }
 const leavePiView = () => setView("");
-function viewSetupChoice() {
+function viewSetupChoice() { document.body.classList.remove("dash-v31");
   root.innerHTML = `<div class="center"><div class="auth wide view">${authHead()}
     <h1>Where should ${esc(APP)} run?</h1><p class="lead">Read your miner from ${thisPC()}, or show the ${esc(APP)} that already runs on your Raspberry Pi.</p>
     <div class="found choice">
@@ -293,7 +293,7 @@ function viewSetupChoice() {
   $("#c-here").onclick = () => { S.setupHere = true; viewSetup(); };
   $("#c-pi").onclick = () => viewPi(true);
 }
-function viewPi(fromSetup) {
+function viewPi(fromSetup) { document.body.classList.remove("dash-v31");
   const pi = S.state.pi || {};
   root.innerHTML = `<div class="center"><div class="auth wide view">${authHead()}
     <h1>${pi.mode ? "Change Pi address" : "Connect to my Pi"}</h1><p class="lead">Show the ${esc(APP)} that runs on your Raspberry Pi. Your Pi's own password applies.</p>
@@ -358,7 +358,7 @@ function piAutoOpenedRecently(url) { // never bounce forever between this page a
   try { sessionStorage.setItem("hw_pi_auto", JSON.stringify({ url, t: now })); } catch (e) {}
   return last.url === url && now - (last.t || 0) < 20000;
 }
-function viewPiOffline() {
+function viewPiOffline() { document.body.classList.remove("dash-v31");
   const pi = S.state.pi || {};
   root.innerHTML = `<div class="center"><div class="auth wide view">${authHead()}
     <h1>Can't reach your Pi</h1><p class="lead">${esc(APP)} couldn't open <span class="mono">${esc(hostOf(pi.url))}</span>. Check that the Pi is plugged in and on your network. Away from home, make sure Tailscale is on.</p>
@@ -378,49 +378,57 @@ function viewPiOffline() {
 const PAGES = [["dashboard", "Dashboard"], ["settings", "Settings"], ["alerts", "Alerts"]];
 // Old multi-page links (#/pools, #/controls, …) now scroll to that card on the single page.
 const ANCHOR = { overview: "top", performance: "secShares", hardware: "secTemps", pools: "secPools", controls: "secControls", raw: "secRaw", mining: "secMining" };
+function v3BP() {
+  const w = window.innerWidth || 1512;
+  return w <= 767 ? "iphone" : w >= 1600 ? "windows" : "mac";
+}
+function syncV3BP() {
+  const d = v3BP();
+  document.body.dataset.d = d;
+  const app = $("#app");
+  if (!app) return false;
+  const prev = app.dataset.d;
+  if (prev !== d) {
+    app.dataset.d = d;
+    return true;
+  }
+  return false;
+}
+window.addEventListener("resize", () => {
+  if (!$("#app")) return;
+  const changed = syncV3BP();
+  if (changed && DASH && DASH.update) DASH.update(false);
+  else if (DASH && DASH.drawCharts) DASH.drawCharts();
+});
+
 function shell() {
-  const ms = S.state.miners || [];
-  root.innerHTML = `<div class="shell one">
-    <header class="hdr" id="topbar">
-      <div class="hdr-brand">${logo}<span class="brand-t"><b>${esc(APP)}</b>${TAG ? `<small>${esc(TAG)}</small>` : ""}</span></div>
-      <span class="hdr-div"></span>
-      <div class="hdr-miner miner-pick"><div class="btnish"><span class="m-txt"><b id="minerTitle">${esc(S.miner.name)}</b><span id="mpSub">${S.miner.kind === "remote" ? "Preview" : esc(S.miner.host + ":" + (S.miner.port || 4028))}</span></span>${ms.length > 1 ? ic("chevron-down", "sm t3") : ""}</div>
-        ${ms.length > 1 ? `<select id="msel" aria-label="Miner">${ms.map(m => `<option value="${esc(m.id)}"${m.id === S.miner.id ? " selected" : ""}>${esc(m.name)}</option>`).join("")}</select>` : ""}</div>
-      ${isView() ? `<span class="pill view-pill">${ic("eye", "sm")}View only</span>` : ""}
-      <span class="hdr-live" id="hdrLive"><span class="dot warn"></span><span>Connecting…</span></span>
-      <span class="grow"></span>
-      <div class="top-acts">
-        ${isView() ? "" : `<a class="icon-btn rem-btn" href="#/share" aria-label="Share my dashboard" title="Share my dashboard">${ic("share", "sm")}<em class="rem-dot" id="remDot"></em></a>`}
-        <a class="icon-btn bell-btn" href="#/alerts" aria-label="Alerts" title="Alerts">${ic("bell", "sm")}<em class="badge dot-badge" data-badge></em></a>
-        <a class="icon-btn" href="#/settings" aria-label="Settings" title="Settings">${ic("settings", "sm")}</a></div>
-    </header>
-    <main class="content" id="view"></main>
-  </div>`;
-  if ($("#msel")) $("#msel").onchange = (e) => { localStorage.setItem("hw_miner", e.target.value); boot(); };
+  document.body.classList.add("dash-v31");
+  const d = v3BP();
+  document.body.dataset.d = d;
+  root.innerHTML = `<div class="app" id="app" data-d="${d}">${DASH.build()}</div>`;
   S.data = null; S.hist = []; S.hits = []; S.mining = null; S.round = null; S.can = false; S.ctl.init = false; S.remote = S.state.remote || {}; S.net = null; S.netRev = 0; S.liveTok = (S.liveTok || 0) + 1; S.liveHold = false; S.liveAgain = null; if (typeof MINING !== "undefined") MINING.stop();
   S.charts.forEach(c => c.destroy()); S.charts = [];
-  const warn = (S.state.wifi_no_password && !isView()) ? `<div class="banner" style="margin:0 0 16px">${ic("triangle-alert")}<div><b>No password, and phones can reach this dashboard.</b> Set a password in Settings. Until you do, only this computer can change settings or the miner.</div></div>` : "";
-  const v = $("#view"); v.innerHTML = `<div class="view one-page">${warn}<div id="celebrate"></div>${DASH.build()}</div>`;
-  $$(".seg", v).forEach(seg); DASH.wire();
-  window.onhashchange = route; route(true);
-  refresh(true); loadAlerts(); S.lot = null; S.feat = null; S.rules = null; loadLotto(); loadFeatures();
-  S.timer = setInterval(tick, 1000);
+  DASH.wire();
+  window.onhashchange = () => route();
+  route(true);
+  refresh(true);
+  loadFeatures();
+  clearInterval(S.timer); S.timer = setInterval(tick, 1000);
 }
-const onScroll = () => $("#topbar") && $("#topbar").classList.toggle("scrolled", window.scrollY > 8);
-window.addEventListener("scroll", onScroll, { passive: true });
+const onScroll = () => {};
 function route(first) {
   const r = (location.hash.replace(/^#\/?/, "").split(/[?#]/)[0] || "");
   if (r === "settings" || r === "alerts") { S.route = r; openSheet(r); }
   else if (r === "share") { S.route = r; openShareSheet(); }
+  else if (r === "raw" || r === "controls" || r === "badges") { S.route = r; openDashSheet(r); }
   else {
     S.route = "dashboard"; closeSheet();
-    const a = ANCHOR[r]; if (a && !first) { const t = a === "top" ? null : $("#" + a); t ? t.scrollIntoView({ block: "start", behavior: "smooth" }) : window.scrollTo({ top: 0, behavior: "smooth" }); }
-    else if (a && first && a !== "top") setTimeout(() => { const t = $("#" + a); if (t) t.scrollIntoView({ block: "start" }); }, 60);
   }
-  document.title = S.route === "dashboard" ? `${S.miner ? S.miner.name + " · " : ""}${APP}` : `${S.route === "share" ? "Share" : (S.route === "settings" ? "Settings" : "Alerts")} · ${APP}`;
-  renderCelebrate(); badge(); onScroll();
+  const titles = { share: "Share", settings: "Settings", alerts: "Alerts", raw: "All miner fields", controls: "Controls", badges: "Badges" };
+  document.title = S.route === "dashboard" ? `${S.miner ? S.miner.name + " · " : ""}${APP}` : `${titles[S.route] || S.route} · ${APP}`;
+  renderCelebrate(); badge();
 }
-/* Settings / alerts sheet: centred panel on Mac & iPad, full-height sheet on iPhone. */
+/* Settings / alerts / dashboard sheets: centred panel on desktop, bottom sheet on iPhone. */
 function ensureSheet() {
   let sc = $("#shScrim"), sh = $("#sheet");
   if (sh) return { sc, sh };
@@ -434,7 +442,7 @@ function ensureSheet() {
 function openSheet(kind) {
   clearTimeout(S.remT);
   const { sh } = ensureSheet();
-  sh.classList.remove("share-sheet");
+  sh.classList.remove("share-sheet", "compact-sheet");
   const title = kind === "settings" ? "Settings" : "Alerts";
   sh.setAttribute("aria-label", title);
   sh.innerHTML = `<div class="msheet-h"><div class="seg sm" id="shTabs"><button data-k="settings" class="${kind === "settings" ? "on" : ""}">Settings</button><button data-k="alerts" class="${kind === "alerts" ? "on" : ""}">Alerts <em class="badge" data-badge></em></button></div>
@@ -446,6 +454,29 @@ function openSheet(kind) {
   if (VIEWS[kind].wire) VIEWS[kind].wire();
   if (VIEWS[kind].update) VIEWS[kind].update();
   badge();
+}
+function openDashSheet(kind) {
+  clearTimeout(S.remT);
+  const { sh } = ensureSheet();
+  sh.classList.remove("share-sheet");
+  sh.classList.add("compact-sheet");
+  const titles = { raw: "All miner fields", controls: "Controls", badges: "Badges" };
+  sh.setAttribute("aria-label", titles[kind] || kind);
+  let bodyHTML = "";
+  if (kind === "raw") {
+    bodyHTML = VIEWS.raw.build();
+  } else if (kind === "controls") {
+    bodyHTML = buildControlsSheet();
+  } else if (kind === "badges") {
+    bodyHTML = buildBadgesSheet();
+  }
+  sh.innerHTML = `<div class="msheet-h"><h2 style="margin:0;font-size:15px;font-weight:600">${esc(titles[kind] || kind)}</h2>
+    <span class="grow"></span><button class="icon-btn" id="shX" aria-label="Close">${ic("x", "sm")}</button></div>
+    <div class="msheet-b" id="sheetBody"><div class="view">${bodyHTML}</div></div>`;
+  $("#shX").onclick = () => { location.hash = "#/"; };
+  if (kind === "raw") { VIEWS.raw.wire(); VIEWS.raw.update(); }
+  else if (kind === "controls") { wireControlsSheet(); updateControlsSheet(); }
+  else if (kind === "badges") { updateBadgesSheet(); }
 }
 function sheetKey(e) { if (e.key === "Escape" && !$(".dialog")) location.hash = "#/"; }
 function closeSheet() {
@@ -464,18 +495,20 @@ function tick() {
 function minerStaleLimit() { return Math.max(60, S.pollS || (S.state && S.state.poll_seconds) || 5); }
 function liveUI() {
   const d = S.data, age = d && d.fetched_at_unix ? Date.now() / 1000 - d.fetched_at_unix : null;
-  let k = "good", t;
+  let k = "good", t, stale = false;
   if (S.err && !d) { k = "bad"; t = "Can't refresh"; }
   else if (!d) { k = "warn"; t = "Connecting…"; }
   else if (!d.ok) { k = "bad"; t = "Miner offline"; }
   else {
-    const stale = isNum(age) && age > minerStaleLimit();
+    stale = isNum(age) && age > minerStaleLimit();
     if (stale) k = "warn";
     t = (stale ? "Stale · updated " : "Online · updated ") + (age < 60 ? Math.max(0, Math.floor(age)) + "s ago" : rel(d.fetched_at_unix));
   }
-  const el = $("#hdrLive"); if (el) { el.className = "hdr-live k-" + k; el.innerHTML = `<span class="dot ${k === "good" ? "" : k}"></span><span>${esc(t)}</span>`; }
-  const r = S.remote || {}, rd = $("#remDot");
-  if (rd) rd.className = "rem-dot" + (r.enabled ? (r.state === "online" ? " on" : r.state === "error" ? " bad" : " warn") : "");
+  const el = $("#hdrLive");
+  if (el) el.innerHTML = `<span class="dot${k === "good" ? "" : " " + k}"></span><span>${esc(t)}</span>`;
+  const app = $("#app");
+  if (app) app.classList.toggle("is-stale", stale);
+  const rd = $("#remDot"); if (rd) rd.classList.toggle("on", !!(S.remote && S.remote.active));
 }
 function rememberNet(net) {
   if (!net) return;
@@ -497,6 +530,7 @@ async function refresh(full) {
     if (tok !== S.liveTok) return;
     S.err = null; S.can = !!r.can_control; if (r.remote) { S.remote = r.remote; S.state.local_viewer = r.local_viewer; }
     if (r.fan) S.liveFan = r.fan;
+    if (r.fleet) { S.fleet = r.fleet; if (DASH && DASH.updateTop) DASH.updateTop(); }
     if (r.mining) {
       const hits = r.mining.hits || [];
       if (full || !S.hits) S.hits = hits.slice();
@@ -577,16 +611,7 @@ const HASH_SERIES = () => [
   { k: "hhero", label: "Live (chip-reported)", c: "#f5a524", w: 2.25, fill: ["rgba(245,165,36,.30)", "rgba(245,165,36,0)"], show: S.series.hhero !== false },
   { k: "h5m", label: "5m avg", c: "rgba(255,210,150,.55)", w: 1.25, dash: [3, 4], show: S.series.h5m !== false } ];
 const hashRange = (u, lo, hi) => { if (lo == null) return [0, 5]; const p = Math.max(.2, (hi - lo) * .3); return [Math.max(0, lo - p), hi + p]; };
-function drawCharts() {
-  const c = Date.now() / 1000 - S.range, tg = tgtOf(), gap = Math.max(90, (S.pollS || (S.state && S.state.poll_seconds) || 5) * 8), h = [];
-  S.hist.filter(x => x.t >= c).forEach((x, i, a) => { if (i && x.t - a[i - 1].t > gap) h.push({ t: a[i - 1].t + 1 }); h.push(x); });
-  S.charts.forEach(u => {
-    const ts = h.map(x => x.t);
-    u.setData([ts, ...u._keys.map(k => k === "target" ? h.map(() => tg) : k === "eff" ? h.map(x => isNum(x.w) && (x.hhero || x.h5m) ? x.w / (x.hhero || x.h5m) : null) : h.map(x => isNum(x[k]) ? +x[k] : null))]);
-    const e = u.root.parentElement.querySelector(".chart-empty");
-    if (e) e.textContent = h.length < 2 ? `Collecting history… a new point every ${S.pollS || (S.state && S.state.poll_seconds) || 5}s.` : "";
-  });
-}
+function drawCharts() { if (DASH && DASH.drawCharts) DASH.drawCharts(); }
 function rangeSeg() { return `<div class="seg" id="range">${[[3600, "1H"], [21600, "6H"], [86400, "24H"]].map(([r, l]) => `<button data-r="${r}" class="${S.range === r ? "on" : ""}">${l}</button>`).join("")}</div>`; }
 function wireRange() { const el = $("#range"); if (!el) return; el.onclick = (e) => { const b = e.target.closest("button"); if (!b) return; S.range = +b.dataset.r; segSet(el, "r", S.range); drawCharts(); if (VIEWS.overview && VIEWS.overview.update) VIEWS.overview.update(); }; }
 function spark(vals, color, id) {
@@ -599,7 +624,20 @@ const recent = (k, secs = 3600) => { const c = Date.now() / 1000 - secs; return 
 
 /* ---------------- shared bits ---------------- */
 const D = () => S.data || {};
+const MODEL_NAMES = [
+  [["avalonnano", "nano3"], "Avalon Nano 3S"],
+  [["avalon nano3s", "nano3s"], "Avalon Nano 3S"],
+  [["avalon nano 3s", "nano3s"], "Avalon Nano 3S"],
+  [["", "nano3s"], "Avalon Nano 3S"],
+];
+function knownModelName(product, model) {
+  const p = String(product || "").trim().toLowerCase(), m = String(model || "").trim().toLowerCase();
+  for (const [[kp, km], name] of MODEL_NAMES) if (p === kp && m === km) return name;
+  return "";
+}
 function modelName(product, model) {
+  const known = knownModelName(product, model);
+  if (known) return known;
   const p = String(product || "").trim(), m = String(model || "").trim();
   if (!p) return m;
   if (!m) return p;
@@ -930,10 +968,9 @@ function fanNowText() {
   return parts.length ? "Currently " + parts.join(" · ") : "—";
 }
 function fanUI() {
-  const panel = $("#fanPanel"); if (!panel) return;
+  const box0 = $("#fanCooler"); if (!box0) return;
   const fan = S.liveFan || {};
-  panel.hidden = !fan.supported || isView();
-  if (panel.hidden) return;
+  if (isView() || !fan.supported) { box0.hidden = true; return; }
   const mode = fan.mode === "cooler" ? "cooler" : "auto";
   const pct = clampFanPct(fan.percent || 50);
   const now = $("#fanNow"); if (now) now.textContent = fanNowText();
@@ -957,7 +994,7 @@ async function sendFan(mode, percent) {
 function wireFan() {
   const seg = $("#fanSeg"); if (!seg) return;
   seg.onclick = async (e) => {
-    const b = e.target.closest("button"); if (!b || !S.can) return;
+    const b = e.target.closest("button"); if (!b || !S.can || !(S.liveFan && S.liveFan.supported)) return;
     const mode = b.dataset.m, cur = ((S.liveFan || {}).mode === "cooler") ? "cooler" : "auto";
     if (mode === cur) return;
     if (mode === "auto") {
@@ -1007,16 +1044,16 @@ function ledUI() {
   $("#ledApply").className = "btn" + (dirty ? " accent" : "");
 }
 async function send(path, body, okText, msgSel, after) {
-  const m = $(msgSel); m.className = "status-line on"; m.innerHTML = '<span class="spin"></span>Sending to the miner, then reading it back…';
+  const m = msgSel ? $(msgSel) : null; if (m) { m.className = "status-line on"; m.innerHTML = '<span class="spin"></span>Sending to the miner, then reading it back…'; }
   $$("#ctlCols button, #ctlCols input").forEach(x => x.disabled = true);
   try {
     const r = await api(path, { method: "POST", body });
     if (r.data) S.data = r.data; if (after) after();
     update(false);
-    const c = r.control || {}, mm = $(msgSel);
+    const c = r.control || {}, mm = msgSel ? $(msgSel) : null;
     if (mm) { mm.className = "status-line on ok"; mm.innerHTML = `${ic("circle-check", "sm")}<span><b style="color:var(--t1);font-weight:550">${esc(okText)}.</b> Miner replied “${esc(r.message || "OK")}”. Now ${esc(LEVEL[c.work_name] || c.work_name || "—")} · light ${esc(MODE[c.led_mode] || c.led_mode || "—")}.</span>`; }
     toast(okText);
-  } catch (e) { update(false); const mm = $(msgSel); if (mm) { mm.className = "status-line on bad"; mm.innerHTML = `${ic("circle-alert", "sm")}<span><b>Not applied.</b> ${esc(e.message)}</span>`; } }
+  } catch (e) { update(false); const mm = msgSel ? $(msgSel) : null; if (mm) { mm.className = "status-line on bad"; mm.innerHTML = `${ic("circle-alert", "sm")}<span><b>Not applied.</b> ${esc(e.message)}</span>`; } }
 }
 function fillAdvPool(n) {
   const ps = (D().pools || []), p = ps[n] || {};
@@ -1072,158 +1109,796 @@ function confirmDialog(title, html, okLabel) {
 
 /* ---------------- the single dashboard page ---------------- */
 const skList = (h) => `<div class="sk" style="height:${h}px"></div>`;
+/* ---------------- v3.1 icons, charts & sheets ---------------- */
+const V3I = {
+  zap: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
+  thermo: '<path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/>',
+  plug: '<path d="M9 2v6M15 2v6M6 8h12v3a6 6 0 0 1-12 0zM12 17v5"/>',
+  leaf: '<path d="M5 19c0-8 5-14 15-14 0 9-5 14-13 14M5 19l6-6"/>',
+  fan: '<circle cx="12" cy="12" r="2"/><path d="M12 10c0-4 1-7 4-7 2 0 3 2 1 4l-3 3M14 12c4 0 7 1 7 4 0 2-2 3-4 1l-3-3M12 14c0 4-1 7-4 7-2 0-3-2-1-4l3-3M10 12c-4 0-7-1-7-4 0-2 2-3 4-1l3 3"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  bell: '<path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 0 0 4 0"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  share: '<path d="M12 3v13M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  table: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/>',
+  chev: '<path d="m9 6 6 6-6 6"/>',
+  ticket: '<path d="M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z"/>',
+  target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+  box: '<path d="M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8"/>',
+};
+const v3ic = (n, c = "") => `<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true">${V3I[n] || ""}</svg>`;
+const v3pill = (t, c = "") => `<span class="pill ${c}">${c.includes("live") ? "<i></i>" : ""}${esc(t)}</span>`;
+const V3_SWATCHES = ["#ff6a00", "#ff3b30", "#ffcc00", "#34c759", "#30d0c0", "#2f7bff", "#7d5cff", "#ff4fa3", "#ffffff"];
+
+function v3Smooth(a, k = 2) {
+  return a.map((_, i) => {
+    let s = 0, c = 0;
+    for (let j = Math.max(0, i - k); j <= Math.min(a.length - 1, i + k); j++) { s += a[j]; c++; }
+    return s / c;
+  });
+}
+function v3Path(vals, W, H, lo, hi, pad = 2) {
+  const X = i => vals.length > 1 ? pad + (i / (vals.length - 1)) * (W - pad * 2) : W / 2;
+  const Y = v => H - pad - ((v - lo) / (hi - lo || 1)) * (H - pad * 2);
+  let d = `M${X(0).toFixed(1)},${Y(vals[0]).toFixed(1)}`;
+  for (let i = 1; i < vals.length; i++) {
+    const x0 = X(i - 1), y0 = Y(vals[i - 1]), x1 = X(i), y1 = Y(vals[i]), mx = (x0 + x1) / 2;
+    d += ` C${mx.toFixed(1)},${y0.toFixed(1)} ${mx.toFixed(1)},${y1.toFixed(1)} ${x1.toFixed(1)},${y1.toFixed(1)}`;
+  }
+  return { d, X, Y };
+}
+function v3Downsample(arr, maxN = 90) {
+  if (arr.length <= maxN) return arr;
+  const step = (arr.length - 1) / (maxN - 1);
+  const out = [];
+  for (let i = 0; i < maxN; i++) out.push(arr[Math.round(i * step)]);
+  return out;
+}
+let v3Sid = 0;
+function v3Spark(rawVals, color, opt = {}) {
+  const clean = (rawVals || []).filter(isNum).map(Number);
+  if (clean.length < 2) return "";
+  const W = 160, H = 40;
+  const vals = v3Smooth(v3Downsample(clean, 36), 2);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  const sp = (hi - lo) || Math.max(1, Math.abs(hi) * 0.05);
+  lo -= sp * 0.18; hi += sp * 0.18;
+  const p = v3Path(vals, W, H, lo, hi, 4);
+  const id = "sp" + (v3Sid++);
+  const ex = p.X(vals.length - 1), ey = p.Y(vals[vals.length - 1]);
+  const tg = isNum(opt.target) && opt.target > lo && opt.target < hi
+    ? `<line x1="0" x2="${W}" y1="${p.Y(opt.target).toFixed(1)}" y2="${p.Y(opt.target).toFixed(1)}" stroke="rgba(240,99,99,.5)" stroke-width="1" stroke-dasharray="2 3"/>`
+    : "";
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".28"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>${tg}<path d="${p.d} L${W - 4},${H} L4,${H} Z" fill="url(#${id})"/><path d="${p.d}" fill="none" stroke="${color}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg><i class="ed" style="left:${(ex / W * 100).toFixed(2)}%;top:${(ey / H * 100).toFixed(2)}%;--c:${color}"></i>`;
+}
+function v3HeroChart(el) {
+  if (!el) return;
+  const W = el.clientWidth, H = el.clientHeight; if (!W || !H) return;
+  const dev = v3BP();
+  const fs = dev === "windows" ? 13 : 12;
+  const R = dev === "windows" ? 46 : 40, bot = 24, top = 10, yb = H - bot - top;
+  const cut = Date.now() / 1000 - (S.range || 3600);
+  const pts = S.hist.filter(h => h.t >= cut && isNum(h.hhero || h.h5m || h.h1m));
+  const xlabs = S.range === 21600 ? ["−6h", "−4.5h", "−3h", "−1.5h", "now"]
+    : S.range === 86400 ? ["−24h", "−18h", "−12h", "−6h", "now"]
+    : ["−60m", "−45m", "−30m", "−15m", "now"];
+  const labels = xlabs.map((t, i) => `<text x="${(W - R) * i / 4}" y="${H - 4}" fill="#8b929c" font-size="${fs}" text-anchor="${i === 0 ? "start" : i === 4 ? "end" : "middle"}" font-family="Geist">${t}</text>`).join("");
+  if (pts.length < 2) {
+    const grid = [0, 0.5, 1].map(f => {
+      const y = top + (1 - f) * yb;
+      return `<line x1="0" x2="${W - R}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="rgba(255,255,255,.05)"/>`;
+    }).join("");
+    el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${grid}${labels}</svg><div class="tip"></div>`;
+    el.onmousemove = null; el.onmouseleave = null;
+    return;
+  }
+  const ds = v3Downsample(pts, 90);
+  const liveRaw = ds.map(h => +(isNum(h.hhero) ? h.hhero : isNum(h.h1m) ? h.h1m : h.h5m));
+  const avgRaw = ds.map(h => +(isNum(h.h5m) ? h.h5m : liveRaw[0]));
+  const live = v3Smooth(liveRaw, 2), avg = v3Smooth(avgRaw, 2);
+  let lo = Math.min(...live, ...avg), hi = Math.max(...live, ...avg);
+  const padY = Math.max(0.15, (hi - lo) * 0.22);
+  lo = Math.max(0, lo - padY); hi = hi + padY;
+  const p = v3Path(live, W - R, yb, lo, hi, 3);
+  const q = v3Path(avg, W - R, yb, lo, hi, 3);
+  const area = `${p.d} L${W - R},${yb} L0,${yb} Z`;
+  const grid = [0, 0.5, 1].map(f => {
+    const y = top + (1 - f) * yb, v = lo + (hi - lo) * f;
+    return `<line x1="0" x2="${W - R}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="rgba(255,255,255,.05)"/><text x="${W - R + 8}" y="${(y + 4).toFixed(1)}" fill="#8b929c" font-size="${fs}" font-family="Geist">${v.toFixed(1)}</text>`;
+  }).join("");
+  const ex = p.X(live.length - 1), ey = p.Y(live[live.length - 1]);
+  const drawn = el.dataset.drawn === "1";
+  el.dataset.drawn = "1";
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+    <defs><linearGradient id="hg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f5a524" stop-opacity=".26"/><stop offset="1" stop-color="#f5a524" stop-opacity="0"/></linearGradient></defs>
+    ${grid}${labels}
+    <g transform="translate(0,${top})"><path d="${area}" fill="url(#hg)"${drawn ? "" : ' class="fadein"'}/>
+    <path d="${q.d}" fill="none" stroke="#8b929c" stroke-width="1.4" stroke-dasharray="2 4" stroke-linecap="round" opacity=".85"${drawn ? "" : ' class="fadein"'}/>
+    <path d="${p.d}" fill="none" stroke="#f5a524" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" pathLength="1"${drawn ? "" : ' class="draw"'}/>
+    <circle cx="${ex}" cy="${ey}" r="8" fill="#f5a524" opacity=".16"${drawn ? "" : ' class="fadein"'}/><circle cx="${ex}" cy="${ey}" r="3.4" fill="#ffc35c" stroke="#101317" stroke-width="1.6"${drawn ? "" : ' class="fadein"'}/></g>
+    <line class="cx" y1="${top}" y2="${top + yb}" stroke="rgba(255,255,255,.18)" opacity="0"/>
+  </svg><div class="tip"></div>`;
+  const tip = el.querySelector(".tip"), cx = el.querySelector(".cx");
+  el.onmousemove = e => {
+    const r = el.getBoundingClientRect();
+    const x = Math.max(0, Math.min(W - R, e.clientX - r.left));
+    const i = Math.round(x / Math.max(1, W - R) * (live.length - 1));
+    cx.setAttribute("x1", x); cx.setAttribute("x2", x); cx.setAttribute("opacity", 1);
+    tip.style.opacity = 1;
+    tip.innerHTML = `<b>${liveRaw[i].toFixed(3)} TH/s</b><span>5m avg ${avgRaw[i].toFixed(3)}</span>`;
+    tip.style.left = Math.min(W - 140, Math.max(0, x + 12)) + "px";
+    tip.style.top = "6px";
+  };
+  el.onmouseleave = () => { tip.style.opacity = 0; cx.setAttribute("opacity", 0); };
+}
+function v3TempChart(el) {
+  if (!el) return;
+  const W = el.clientWidth, H = el.clientHeight; if (!W || !H) return;
+  const dev = v3BP();
+  const fs = dev === "windows" ? 13 : 12;
+  const lo = 25, hi = 97, R = dev === "windows" ? 42 : 36, bot = fs + 8, top = 8, yb = H - bot - top;
+  const cut = Date.now() / 1000 - 3600;
+  const pts = v3Downsample(S.hist.filter(h => h.t >= cut && isNum(h.tmax)), 60);
+  const Y = v => yb - 3 - ((v - lo) / (hi - lo)) * (yb - 6);
+  const grid = [40, 60, 80].map(t => `<line x1="0" x2="${W - R}" y1="${(Y(t) + top).toFixed(1)}" y2="${(Y(t) + top).toFixed(1)}" stroke="rgba(255,255,255,.05)"/><text x="${W - R + 8}" y="${(Y(t) + top + 4).toFixed(1)}" fill="#8b929c" font-size="${fs}" font-family="Geist">${t}°</text>`).join("");
+  const target = tgtOf();
+  const ty = Y(Math.min(hi - 2, Math.max(lo + 2, target))) + top;
+  const tgt = `<line x1="0" x2="${W - R}" y1="${ty.toFixed(1)}" y2="${ty.toFixed(1)}" stroke="rgba(240,99,99,.9)" stroke-width="1.5" stroke-dasharray="3 4"/><text x="2" y="${(ty - 5).toFixed(1)}" text-anchor="start" fill="rgba(240,120,120,.9)" font-size="${fs}" font-family="Geist">${Math.round(target)}°</text>`;
+  const xl = ["−60m", "−30m", "now"].map((t, i) => `<text x="${(W - R) * i / 2}" y="${H - 3}" fill="#8b929c" font-size="${fs}" text-anchor="${i === 0 ? "start" : i === 2 ? "end" : "middle"}" font-family="Geist">${t}</text>`).join("");
+  if (pts.length < 2) {
+    el.innerHTML = `<svg viewBox="0 0 ${W} ${H}">${grid}${xl}${tgt}</svg>`;
+    return;
+  }
+  const mx = v3Smooth(pts.map(h => +h.tmax), 2);
+  const av = v3Smooth(pts.map(h => isNum(h.tavg) ? +h.tavg : +h.tmax), 2);
+  const bd = v3Smooth(pts.map(h => isNum(h.tamb) ? +h.tamb : isNum(h.tavg) ? +h.tavg : +h.tmax), 2);
+  const P = a => v3Path(a, W - R, yb, lo, hi, 3);
+  const pm = P(mx), pa = P(av), pb = P(bd);
+  const area = `${pm.d} L${W - R},${yb} L0,${yb} Z`;
+  const drawn = el.dataset.drawn === "1";
+  el.dataset.drawn = "1";
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}"><defs><linearGradient id="tg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f08a3c" stop-opacity=".28"/><stop offset="1" stop-color="#f08a3c" stop-opacity="0"/></linearGradient></defs>${grid}${xl}<g transform="translate(0,${top})"><path d="${area}" fill="url(#tg)"/><path d="${pb.d}" fill="none" stroke="#6fb3d9" stroke-width="1.5" stroke-linecap="round"/><path d="${pa.d}" fill="none" stroke="#d4a24a" stroke-width="1.5" stroke-linecap="round"/><path d="${pm.d}" fill="none" stroke="#f08a3c" stroke-width="1.8" stroke-linecap="round" pathLength="1"${drawn ? "" : ' class="draw"'}/></g>${tgt}</svg>`;
+}
+
+function v3BigGuesses(n) {
+  if (!isNum(n) || n <= 0) return ["—", ""];
+  n = +n;
+  if (n >= 1e15) return [(n / 1e15).toFixed(2), "quadrillion"];
+  if (n >= 1e12) return [(n / 1e12).toFixed(2), "trillion"];
+  if (n >= 1e9) return [(n / 1e9).toFixed(2), "billion"];
+  if (n >= 1e6) return [(n / 1e6).toFixed(2), "million"];
+  return [fmt(n), ""];
+}
+function v3MilestonesHTML(best) {
+  const st = S.lot && S.lot.stats;
+  const earnedIds = new Set();
+  if (st) {
+    for (const arr of [st.milestones || [], st.badges || []]) {
+      for (const b of arr) if (b && b.earned) earnedIds.add(b.id);
+    }
+  }
+  const ms = [["1M", 1e6, "share_1m"], ["10M", 1e7, "share_10m"], ["100M", 1e8, "share_100m"], ["1B", 1e9, "share_1g"], ["1T", 1e12, "share_1t"]];
+  return `<div class="miles">${ms.map(([l, v, id]) => `<span class="${(best >= v || earnedIds.has(id)) ? "on" : ""}"><i></i>${l}</span>`).join("")}</div>`;
+}
+
+/* ---------------- Controls sheet (Light mode/custom/Apply, Fan slider, Advanced pool & reboot) ---------------- */
+function buildControlsSheet() {
+  return `
+    <div id="ctlBanner"></div>
+    <div id="ctlCols" class="stack" style="gap:16px">
+      <section id="fanPanel" hidden></section>
+      <section class="panel panel-pad" id="ledPanel">
+        <div class="ctl-head"><h2 style="margin:0;font-size:15px;font-weight:600">Light</h2><span class="t3" id="ledNow">—</span></div>
+        <p class="ctl-desc">Colour, brightness and effect of the ring on the front of the miner.</p>
+        <div class="device" id="dev" style="margin-bottom:14px"><div class="glow"></div><div class="unit"><div class="ring"></div></div><div class="cap" id="devCap"></div></div>
+        <div class="ctl-field"><div class="lab">Colour <span id="hexLab" class="mono"></span></div>
+          <div class="chips" id="chips">${PRESETS.map(([n, h]) => `<button class="chip-c" data-hex="${h}" title="${n}" aria-label="${n}" style="--sw:${h}"></button>`).join("")}<label class="custom-c" id="customC" title="Custom colour"><input type="color" id="cPick" aria-label="Custom colour"></label></div></div>
+        <div class="ctl-field"><div class="lab">Brightness <span class="num" id="brVal">100%</span></div>
+          <div class="slider">${ic("lightbulb", "sm")}<input type="range" id="br" min="0" max="100" value="100" aria-label="Brightness"></div></div>
+        <div class="ctl-field"><div class="lab">Effect</div>
+          <div class="seg full" id="fxSeg">${Object.entries(MODE).map(([k, v]) => `<button data-m="${k}">${v}</button>`).join("")}</div></div>
+        <div class="apply-bar"><span class="t3" id="ledDirty">No changes</span><button class="btn ghost" id="ledReset" disabled>Reset</button><button class="btn" id="ledApply" disabled>Apply</button></div>
+        <div class="status-line" id="ledMsg"></div>
+      </section>
+      <section class="panel panel-pad adv-ctl" id="advCtl" hidden>
+        <div class="ctl-head"><h2 style="margin:0;font-size:15px;font-weight:600">Advanced miner controls</h2><span class="pill warn">Confirm + password</span></div>
+        <p class="ctl-desc">Edit a pool slot or reboot the miner. Turned on in Settings.</p>
+        <div class="seg full" id="advPool"><button data-n="0">Pool 1</button><button data-n="1">Pool 2</button><button data-n="2">Pool 3</button></div>
+        <div class="ctl-field" style="margin-top:12px"><div class="lab">Pool URL</div><input class="input mono" id="advURL" placeholder="stratum+tcp://…" autocomplete="off" spellcheck="false"></div>
+        <div class="ctl-field"><div class="lab">Worker / user</div><input class="input mono" id="advWorker" placeholder="Paste a new pool user only if changing it" autocomplete="off" spellcheck="false"></div>
+        <div class="ctl-field"><div class="lab">Pool password</div><input class="input mono" id="advWPass" placeholder="x" autocomplete="off" spellcheck="false"></div>
+        <div class="ctl-field"><div class="lab">Miner web login (optional)</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><input class="input mono" id="advWebUser" placeholder="root" autocomplete="off"><input class="input mono" id="advWebPass" type="password" placeholder="miner web password" autocomplete="off"></div></div>
+        <div class="apply-bar"><button class="btn danger" id="advReboot">Reboot miner</button><span class="grow"></span><button class="btn" id="advPoolGo">Save pool</button></div>
+        <div class="status-line" id="advMsg"></div>
+      </section>
+    </div>`;
+}
+function wireControlsSheet() {
+  const fseg = $("#fanSheetSeg");
+  if (fseg) {
+    seg(fseg);
+    fseg.onclick = async (e) => {
+      const b = e.target.closest("button"); if (!b || !S.can || !(S.liveFan && S.liveFan.supported)) return;
+      const mode = b.dataset.m, cur = ((S.liveFan || {}).mode === "cooler") ? "cooler" : "auto";
+      if (mode === cur) return;
+      if (mode === "auto") {
+        if (!await confirmDialog("Return the fan to automatic speed?", "The miner will choose the fan speed again.", "Back to Auto")) return;
+        return sendFan("auto");
+      }
+      const n = clampFanPct($("#fanPct") ? $("#fanPct").value : ((S.liveFan || {}).percent || 50));
+      if (!await confirmDialog(`Set a fixed fan speed of ${n}%?`, `The miner will hold ${n}% and will not speed the fan up on its own if the room gets hotter. The 95°C safety alarm still watches the hottest chip.`, `Set ${n}%`)) return;
+      return sendFan("cooler", n);
+    };
+  }
+  const sl = $("#fanPct");
+  if (sl) {
+    sl.oninput = () => {
+      const n = clampFanPct(sl.value);
+      sl.style.setProperty("--p", ((n - 40) / 60 * 100) + "%");
+      const lab = $("#fanPctVal"); if (lab) lab.textContent = n + "%";
+    };
+  }
+  const fb = $("#fanBack"); if (fb) fb.onclick = async () => { if (!S.can) return; if (!await confirmDialog("Return the fan to automatic speed?", "The miner will choose the fan speed again.", "Back to Auto")) return; return sendFan("auto"); };
+  const fa = $("#fanApply");
+  if (fa) {
+    fa.onclick = async () => {
+      if (!S.can) return;
+      const n = clampFanPct($("#fanPct") ? $("#fanPct").value : 50);
+      if (!await confirmDialog(`Set a fixed fan speed of ${n}%?`, FAN_NOTE, `Set ${n}%`)) return;
+      return sendFan("cooler", n);
+    };
+  }
+  if ($("#chips")) $("#chips").onclick = (e) => { const b = e.target.closest(".chip-c"); if (b) setLed({ color: b.dataset.hex }); };
+  if ($("#cPick")) $("#cPick").oninput = (e) => setLed({ color: e.target.value });
+  if ($("#br")) $("#br").oninput = (e) => setLed({ bright: +e.target.value });
+  if ($("#fxSeg")) { seg($("#fxSeg")); $("#fxSeg").onclick = (e) => { const b = e.target.closest("button"); if (b) setLed({ mode: b.dataset.m }); }; }
+  if ($("#ledReset")) $("#ledReset").onclick = () => { S.ctl.init = false; ctlFromMiner(); };
+  if ($("#ledApply")) $("#ledApply").onclick = async () => {
+    if (!S.can) return; const { mode, color, bright } = S.ctl;
+    if (!await confirmDialog("Update the miner light?", `<span class="sw-i" style="background:${esc(color)}"></span><b style="color:var(--t1)">${MODE[mode]}</b> · <span class="mono">${esc(color)}</span> · ${bright}% brightness`, "Apply")) return;
+    const pw = await askMinerPassword(); if (pw == null) return;
+    const c = D().control || {}, body = { miner: S.miner.id, mode, color, brightness: bright, password: pw };
+    if (Number.isInteger(c.led_temper)) body.temper = c.led_temper;
+    send("/api/control/led", body, "Light updated", "#ledMsg", () => { S.ctl.dirty = false; ledUI(); DASH.updateControls(); });
+  };
+  if ($("#advPool")) seg($("#advPool"));
+  wireAdvanced();
+  if (!S.ctl.init) ctlFromMiner();
+  ledUI();
+}
+function updateControlsSheet() {
+  if (!$("#ctlCols")) return;
+  const c = D().control || {}, remote = D().source === "remote";
+  $("#ctlBanner").innerHTML = S.can ? "" : `<div class="banner">${ic(remote ? "lock" : "info")}<div><b>${remote ? "Read-only preview." : "Controls unavailable."}</b> ${remote ? `Controls are switched off here, so nothing on this page can change this miner.` : "This miner can't be controlled from here."}</div></div>`;
+  const fanPanel = $("#fanPanel");
+  if (fanPanel) {
+    const fan = S.liveFan || {};
+    fanPanel.hidden = !fan.supported || isView();
+    if (!fanPanel.hidden) {
+      const mode = fan.mode === "cooler" ? "cooler" : "auto";
+      const pct = clampFanPct(fan.percent || 50);
+      if ($("#fanNow")) $("#fanNow").textContent = fanNowText();
+      if ($("#fanSheetSeg")) segSet($("#fanSheetSeg"), "m", mode);
+      if ($("#fanCooler")) $("#fanCooler").hidden = mode !== "cooler";
+      const sl = $("#fanPct"), lab = $("#fanPctVal");
+      if (sl && document.activeElement !== sl) { sl.value = pct; sl.style.setProperty("--p", ((pct - 40) / 60 * 100) + "%"); }
+      if (lab && document.activeElement !== sl) lab.textContent = pct + "%";
+    }
+  }
+  const adv = $("#advCtl");
+  if (adv) {
+    adv.hidden = !S.state.advanced_controls || isView();
+    if (S.state.advanced_controls && !adv.dataset.ready) { fillAdvPool(0); adv.dataset.ready = "1"; }
+  }
+  $("#ctlCols").classList.toggle("ctl-locked", !S.can);
+  $$("#ctlCols button, #ctlCols input").forEach(x => {
+    x.disabled = !S.can || (x.id === "ledApply" && !S.ctl.dirty) || (x.id === "ledReset" && !S.ctl.dirty);
+  });
+  if ($("#ledNow")) $("#ledNow").innerHTML = c.led_mode ? `Currently ${c.led_hex ? `<span class="sw-i" style="background:${esc(c.led_hex)}"></span>` : ""}${esc(MODE[c.led_mode] || c.led_mode)}${isNum(c.led_brightness) ? " · " + c.led_brightness + "%" : ""}` : "—";
+  ledUI();
+}
+
+/* ---------------- Badges sheet ---------------- */
+function buildBadgesSheet() {
+  return `<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px"><span class="t2" style="font-size:13px">Milestones &amp; streaks</span><span id="streak"></span></div>
+    <div id="sumList" style="margin-bottom:12px"></div>
+    <div class="badges" id="badgeList">${skList(90)}</div>`;
+}
+function updateBadgesSheet() {
+  const el = $("#badgeList"); if (!el) return;
+  const L = S.lot || {}, st = L.stats || {};
+  const sm = (st.summaries || [])[0];
+  if ($("#sumList")) {
+    $("#sumList").innerHTML = sm ? `<div class="sum">${ic("calendar-clock", "sm t3")}<span><b>${sm.kind === "weekly" ? "Last week" : "Yesterday"}</b> · ${fmt(sm.avg_ths, 2)} TH/s avg · ${fmt(sm.uptime_pct, 1)}% online · best share ${big(sm.best_share, 2)} · ${big(sm.hashes)} tickets${sm.blocks ? ` · <b style="color:var(--accent)">${sm.blocks} block!</b>` : ""}</span></div>` : "";
+  }
+  if ($("#streak")) $("#streak").innerHTML = st.streak_days ? `<span class="pill accent">${ic("flame", "sm")}${st.streak_days}-day streak</span>` : "";
+  const bd = st.badges || [];
+  el.innerHTML = bd.length ? bd.map(b => `<div class="bdg${b.earned ? " got" : ""}" title="${esc(b.desc)}"><div class="bdg-ic">${ic(b.icon || "award")}</div><div class="bdg-t"><b>${esc(b.title)}</b><span>${b.earned ? "Earned " + esc(new Date(b.earned * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric" })) : esc(b.hint || b.desc)}</span>${b.earned ? "" : `<div class="bdg-bar"><i style="width:${Math.round((b.progress || 0) * 100)}%"></i></div>`}</div></div>`).join("")
+    : `<div class="empty sm">${ic("award")}<b>No badges yet</b><span>Keep mining to unlock share and uptime milestones.</span></div>`;
+}
+
+/* ---------------- DASH (v3.1 layout) ---------------- */
 const DASH = {
-  build: () => `
-    <div id="dashAlert" class="dash-alert" hidden></div>
-    <div id="dashOffline" class="dash-offline" hidden></div>
-    <section class="kpi-row" id="kpiRow" aria-label="Key readings">
-      <article class="kpi">
-        <div class="kpi-k">${ic("zap", "sm")}Hashrate</div>
-        <div class="kpi-top"><div class="kpi-v num"><span id="kpiHr" class="sk">0.000</span><small>TH/s</small></div><span id="kpiHrTr"></span></div>
-        <div class="kpi-s" id="kpiHrS"></div>
-      </article>
-      <article class="kpi">
-        <div class="kpi-k">${ic("thermometer", "sm")}Temperature</div>
-        <div class="kpi-top"><div class="kpi-v num"><span id="kpiTmp" class="sk">0</span><small>°C</small></div><span id="kpiTmpTr"></span></div>
-        <div class="kpi-s" id="kpiTmpS"></div>
-      </article>
-      <article class="kpi">
-        <div class="kpi-k">${ic("plug", "sm")}Power</div>
-        <div class="kpi-top"><div class="kpi-v num"><span id="kpiW" class="sk">0</span><small>W</small></div><span id="kpiWTr"></span></div>
-        <div class="kpi-s" id="kpiWS"></div>
-      </article>
-      <article class="kpi">
-        <div class="kpi-k">${ic("leaf", "sm")}Efficiency</div>
-        <div class="kpi-top"><div class="kpi-v num"><span id="kpiEff" class="sk">0.0</span><small>J/TH</small></div><span id="kpiEffTr"></span></div>
-        <div class="kpi-s" id="kpiEffS"></div>
-      </article>
-    </section>
-    <div class="quiet-meta" id="quietMeta"></div>
-    <section class="panel panel-pad chart-card" id="secHash">
-      <div class="sec-h chart-h">
-        <div class="chart-title"><h2>Hashrate</h2><div class="chart-avgs t3" id="heroAvgs"></div></div>
-        <div class="chart-tools"><div class="legend" id="hsLegend"></div>${rangeSeg()}</div>
+  build: () => {
+    const ms = (S.state && S.state.miners) || [];
+    const curId = S.miner ? S.miner.id : "";
+    return `
+    <header class="top" id="topbar">
+      <div class="brand"><img src="/assets/icons/icon-192.png" alt=""><div><b>${esc(APP)}</b>${TAG ? `<small>${esc(TAG)}</small>` : ""}</div></div>
+      <div class="miners" id="minerBar">${ms.map(m => `<button class="mc ${m.id === curId ? "on" : ""}" data-m="${esc(m.id)}"><span class="dot warn"></span><span class="nm">${esc(m.name)}</span><span class="ip">${m.kind === "remote" ? "Preview" : esc(m.host)}</span><span class="hr">—</span></button>`).join("")}</div>
+      <div class="fleet" id="fleetBar" hidden></div>
+      ${isView() ? `<span class="pill view">View only</span>` : ""}
+      <div class="stat" id="hdrLive"><span class="dot warn"></span><span>Connecting…</span></div>
+      <div class="acts">
+        ${isView() ? "" : `<button class="ib" data-sheet="share" title="Share my dashboard" aria-label="Share my dashboard">${v3ic("share")}<em class="rem-dot" id="remDot" style="display:none"></em></button>`}
+        <button class="ib" data-sheet="alerts" title="Alerts" aria-label="Alerts">${v3ic("bell")}<em data-badge></em></button>
+        <button class="ib" data-sheet="settings" title="Settings" aria-label="Settings">${v3ic("gear")}</button>
       </div>
-      <div class="chart-meta" id="heroMeta"><span class="sk" style="width:220px;height:18px"></span></div>
-      <div class="hero-chart reveal" id="chHero"><div class="chart-empty"></div></div>
-    </section>
-    <section class="panel panel-pad mining-sec" id="secMining">
-      <div class="sec-h"><h2>Mining</h2><div class="mine-fresh" id="mineFresh"></div></div>
-      <div class="mine-stage">
-        <div class="race" id="mineRace" aria-label="Live block race">${Array.from({ length: 6 }, () => '<div class="race-blk sk-blk"><div class="sk" style="height:10px;width:70%"></div><div class="sk" style="height:32px;width:50%;margin-top:10px"></div></div>').join("")}</div>
-        <div class="guess" id="mineGuess">
-          <div class="kpi-k">${ic("zap", "sm")}Guesses this round<span class="guess-tag" id="mineGuessTag" hidden>Estimate</span></div>
-          <div class="guess-n num" id="mineGuessN">—</div>
-          <div class="kpi-s" id="mineGuessS">hashes tried since the last network block</div>
-          <div class="guess-note" id="mineGuessNote" hidden></div>
-        </div>
-        <div class="mine-grid" id="mineGrid">${Array.from({ length: 5 }, () => '<div class="mine-cell"><div class="sk" style="height:12px;width:46%"></div><div class="sk" style="height:22px;width:72%;margin-top:8px"></div></div>').join("")}</div>
-        <div class="mine-toast" id="mineToast" hidden></div>
-        <div class="mine-recap" id="mineRecap"></div>
-      </div>
-    </section>
-    <div class="cols dash">
-      ${LOTTO.build()}
-      <section class="panel panel-pad span-7" id="secControls"${isView() ? ' hidden' : ''}>
-        <div class="sec-h"><h2>Controls</h2><span class="t3 ctl-hint">${ic("lock", "sm")}Every change asks you to confirm</span></div>
-        <div id="ctlBanner"></div>
-        <div id="ctlCols">
-          <div class="ctl-row"><div class="ctl-head"><b>Work speed</b><span class="t3" id="wsNow">—</span></div>
-            <div class="seg lg full" id="wsSeg"><button data-l="low">Low</button><button data-l="medium">Medium</button><button data-l="high">High</button></div>
-            <p class="ctl-desc">Higher speed means more hashrate, power, heat and fan noise.</p>
-            <div class="status-line" id="wsMsg"></div></div>
-          <div class="ctl-row" id="fanPanel" hidden>
-            <div class="ctl-head"><b>Fan</b><span class="t3" id="fanNow">—</span></div>
-            <div class="seg lg full" id="fanSeg"><button data-m="auto">Auto</button><button data-m="cooler">Cooler</button></div>
-            <div id="fanCooler" hidden>
-              <div class="ctl-field"><div class="lab">Fixed speed <span class="num" id="fanPctVal">50%</span></div>
-                <div class="slider">${ic("fan", "sm")}<input type="range" id="fanPct" min="40" max="100" value="50" aria-label="Fan speed"></div></div>
-              <p class="ctl-note" id="fanNote">Fixed speed. The miner won't speed the fan up on its own if the room gets hotter. The 95°C safety alarm still watches the hottest chip.</p>
-              <div class="apply-bar"><button class="btn ghost" id="fanBack">Back to Auto</button></div>
-            </div>
-            <div class="status-line" id="fanMsg"></div></div>
-          <div class="ctl-row" id="ledPanel"><div class="ctl-head"><b>Light</b><span class="t3" id="ledNow">—</span></div>
-            <div class="led-grid">
-              <div class="device" id="dev"><div class="glow"></div><div class="unit"><div class="ring"></div></div><div class="cap" id="devCap"></div></div>
-              <div class="led-fields">
-                <div class="ctl-field"><div class="lab">Colour <span id="hexLab" class="mono"></span></div>
-                  <div class="chips" id="chips">${PRESETS.map(([n, h]) => `<button class="chip-c" data-hex="${h}" title="${n}" aria-label="${n}" style="--sw:${h}"></button>`).join("")}<label class="custom-c" id="customC" title="Custom colour"><input type="color" id="cPick" aria-label="Custom colour"></label></div></div>
-                <div class="ctl-field"><div class="lab">Brightness <span class="num" id="brVal">100%</span></div>
-                  <div class="slider">${ic("lightbulb", "sm")}<input type="range" id="br" min="0" max="100" value="100" aria-label="Brightness"></div></div>
-                <div class="ctl-field"><div class="lab">Mode</div>
-                  <div class="seg full" id="fxSeg">${Object.entries(MODE).map(([k, v]) => `<button data-m="${k}">${v}</button>`).join("")}</div></div>
-              </div>
-            </div>
-            <div class="apply-bar"><span class="t3" id="ledDirty">No changes</span><button class="btn ghost" id="ledReset" disabled>Reset</button><button class="btn" id="ledApply" disabled>Apply light</button></div>
-            <div class="status-line" id="ledMsg"></div></div>
-          <div class="ctl-row" id="advCtl" hidden>
-            <div class="ctl-head"><b>Advanced miner controls</b><span class="pill warn">Untested on a real Nano 3</span></div>
-            <p class="ctl-desc">Change a pool's URL, worker and password, or reboot the miner. These are the commands Canaan publishes for the Nano 3S, Mini 3 and Avalon Q. They have not been tried on a real Nano 3, and a pool change only takes effect after a reboot.</p>
-            <div class="ctl-field"><div class="lab">Pool</div>
-              <div class="seg full" id="advPool">${[0,1,2].map(n => `<button data-n="${n}">Pool ${n+1}</button>`).join("")}</div></div>
-            <label class="f" for="advURL">Pool URL</label>
-            <input class="input mono" id="advURL" placeholder="stratum+tcp://solo.ckpool.org:3333" autocapitalize="off" spellcheck="false" autocomplete="off">
-            <label class="f" for="advWorker">Worker name</label>
-            <input class="input mono" id="advWorker" placeholder="yourwallet.Nano3" autocapitalize="off" spellcheck="false" autocomplete="off">
-            <label class="f" for="advWPass">Worker password</label>
-            <input class="input mono" id="advWPass" type="password" placeholder="often x" autocomplete="off">
-            <details class="disclose"><summary>Miner web login <span class="t3">· default admin / admin</span></summary>
-              <label class="f" for="advWebUser">Username</label>
-              <input class="input" id="advWebUser" value="admin" autocapitalize="off" spellcheck="false" autocomplete="off">
-              <label class="f" for="advWebPass">Password</label>
-              <input class="input" id="advWebPass" type="password" value="admin" autocomplete="off">
-              <p class="fine">Canaan's setpool command needs the miner's own web login, not your HashWatch password.</p></details>
-            <div class="apply-bar" style="margin-top:12px">
-              <button class="btn accent" id="advPoolGo">Save pool</button>
-              <button class="btn danger" id="advReboot">Reboot miner</button>
-            </div>
-            <div class="status-line" id="advMsg"></div>
+    </header>
+    <div class="app-banners empty" id="appBanners">
+      <div id="celebrate"></div>
+      ${S.state && S.state.wifi_no_password && !isView() ? `<div class="banner">${ic("shield-alert")}<div><b>Wi-Fi access is on without a password.</b> Anyone on your Wi-Fi can change this miner until you <a href="#/settings">set an admin password in Settings</a>.</div></div>` : ""}
+      <div id="dashAlert" class="dash-alert" hidden></div>
+      <div id="dashOffline" class="dash-offline" hidden></div>
+    </div>
+    <main class="main" id="view">
+      <section class="card hero" style="--n:0">
+        <div class="hero-top">
+          <div>
+            <div class="lab">${v3ic("zap")}<span id="heroLab">Hashrate · ${esc(S.miner ? S.miner.name : "")}</span></div>
+            <div class="hv"><span id="hrLive" class="sk">0.000</span><span class="unit">TH/s</span><span class="delta" id="hrDelta" hidden></span></div>
+            <div class="sub only-phone" id="hrSubPhone">—</div>
+          </div>
+          <div class="hero-side hide-phone">
+            <div><span>5 min avg</span><b id="hr5m">—</b></div>
+            <div><span>Since boot</span><b id="hrBoot">—</b></div>
+            <div><span>Work speed</span><b id="hrWs">—</b></div>
           </div>
         </div>
+        <div class="hero-tools">
+          <div class="legend"><span><i style="background:#f5a524"></i>Live (chip-reported)</span><span><i class="dash"></i>5m avg</span></div>
+          <div class="seg sm" id="rangeSeg">${[[3600, "1H"], [21600, "6H"], [86400, "24H"]].map(([r, l]) => `<button data-r="${r}" class="${S.range === r ? "on" : ""}">${l}</button>`).join("")}</div>
+        </div>
+        <div class="chart" id="heroChart"></div>
       </section>
-      <div class="${isView() ? "span-12 stack two-up" : "span-5 stack"}">
-        <section class="panel panel-pad" id="secStatus"><div class="sec-h"><h2>Status</h2><span class="t3" id="stUpd"></span></div><div id="notices">${skList(48)}</div></section>
-        <section class="panel panel-pad"><div class="sec-h"><h2>Hashrate</h2><span class="t3">TH/s</span></div><div class="list" id="hrList">${skList(150)}</div></section>
-        <section class="panel panel-pad" id="autoCard">${skList(120)}</section>
-      </div>
-      <section class="panel panel-pad span-8" id="secTemps"><div class="sec-h"><h2>Temperature</h2><span class="t3">same range as hashrate</span></div>
-        <div class="legend" id="tLegend" style="margin-bottom:8px"></div><div class="chart reveal" id="chTemp" style="height:calc(var(--chart-h) * .7)"><div class="chart-empty"></div></div></section>
-      <section class="panel panel-pad span-4"><div class="sec-h"><h2>Thermals &amp; fan</h2></div><div class="list" id="thermList">${skList(200)}</div></section>
-      <section class="panel panel-pad span-12" id="secChips"><div class="sec-h"><h2>Chips <span class="t3" id="chipHint"></span></h2><span class="ramp">cool<i></i>hot</span></div>
-        <div class="heat num" id="heat">${Array.from({ length: 10 }, () => '<div class="cell sk"></div>').join("")}</div></section>
-      <section class="panel panel-pad span-6" id="secShares"><div class="sec-h"><h2>Shares &amp; errors</h2></div><div id="shares">${skList(220)}</div></section>
-      <section class="panel panel-pad span-6" id="secPower"><div class="sec-h"><h2>Power <span class="t3">watts</span></h2></div>
-        <div class="chart reveal" id="chPow" style="height:150px"><div class="chart-empty"></div></div><div class="list" id="powList" style="margin-top:12px"></div></section>
-      <section class="panel span-7 pools-card" id="secPools"><div class="sec-h panel-pad-h"><h2>Pools</h2></div><div id="poolList"><div class="pool"><div class="sk" style="height:40px;grid-column:1/-1"></div></div></div>
-        <div class="panel-pad pools-stats"><div class="list two" id="poolStats"></div></div></section>
-      <section class="panel panel-pad span-5" id="secDevice"><div class="sec-h"><h2>Device</h2></div><div class="list" id="devList"></div>
-        <div class="sec-h" style="margin-top:20px"><h2>Network drops <span class="t3" id="nfN"></span></h2></div><div class="list" id="nfList"></div></section>
-      <details class="panel span-12 raw-card" id="secRaw"><summary class="panel-pad-h">${ic("table", "sm t3")}<span class="grow">All miner fields</span><span class="t3" id="rawCount"></span>${ic("chevron-down", "sm t3 chev")}</summary>
-        <div class="raw-in"><div class="search">${ic("search", "sm")}<input class="input" id="rawQ" placeholder="Filter fields" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
-        <div class="raw-table" id="rawT"></div></div></details>
-    </div>
-    <footer class="foot one-foot"><span>${logo.replace('width="28" height="28"', 'width="16" height="16"')}<b>${esc(APP)}</b> ${esc(S.state.version || "")}${TAG ? ` · ${esc(TAG)}` : ""}</span><span id="footHost">${S.miner.kind === "remote" ? "Read-only preview" : esc(S.miner.host + ":" + (S.miner.port || 4028))}</span></footer>`,
-  wire: () => {
-    wireRange();
-    chart($("#chHero"), HASH_SERIES(), (u, v) => v.map(x => x.toFixed(1)), v => fmt(v, 3) + " TH/s", hashRange);
-    const lg = $("#hsLegend");
-    lg.innerHTML = HASH_SERIES().map(s => `<button data-k="${s.k}" class="${S.series[s.k] ? "" : "off"}"><i style="background:${s.c};width:12px;height:${s.k === "hhero" ? 3 : 2}px;border-radius:2px;display:inline-block"></i>${s.label}</button>`).join("");
-    lg.onclick = (e) => { const b = e.target.closest("button"); if (!b) return; const k = b.dataset.k; S.series[k] = !S.series[k]; b.classList.toggle("off", !S.series[k]);
-      const u = S.charts.find(c => c._keys.includes(k) && c.root.closest("#chHero")); if (u) u.setSeries(u._keys.indexOf(k) + 1, { show: S.series[k] }); };
-    VIEWS.hardware.wire();
-    chart($("#chPow"), [{ k: "w", label: "Power", c: "#d4d7dd", w: 1.75, fill: ["rgba(255,255,255,.10)", "rgba(255,255,255,0)"] }], (u, v) => v.map(x => x + "W"), v => fmt(v) + " W",
-      (u, lo, hi) => lo == null ? [0, 200] : [Math.max(0, Math.floor(lo * .9 / 10) * 10), Math.ceil(hi * 1.08 / 10) * 10]);
-    VIEWS.controls.wire();
-    VIEWS.raw.wire();
-    $("#secRaw").addEventListener("toggle", () => VIEWS.raw.update());
-    MINING.wire();
+
+      <section class="vitals" style="--n:1" aria-label="Vitals">
+        <article class="tile"><div class="tl"><span class="lab">${v3ic("thermo")}Temperature</span></div><div class="val"><span id="vTmp" class="sk">0</span><span class="unit">°C</span></div><div class="sub" id="vTmpS">—</div><div class="spark" id="spTmp"></div></article>
+        <article class="tile"><div class="tl"><span class="lab">${v3ic("plug")}Power</span></div><div class="val"><span id="vPow" class="sk">0</span><span class="unit">W</span></div><div class="sub" id="vPowS">—</div><div class="spark" id="spPow"></div></article>
+        <article class="tile"><div class="tl"><span class="lab">${v3ic("leaf")}Efficiency</span></div><div class="val"><span id="vEff" class="sk">0.0</span><span class="unit">J/TH</span></div><div class="sub" id="vEffS">—</div><div class="spark" id="spEff"></div></article>
+        <article class="tile"><div class="tl"><span class="lab">${v3ic("fan")}Fan</span></div><div class="val"><span id="vFan" class="sk">0</span><span class="unit">RPM</span></div><div class="sub" id="vFanS">—</div><div class="spark" id="spFan"></div></article>
+        <article class="tile"><div class="tl"><span class="lab">${v3ic("clock")}Uptime</span></div><div class="val"><span id="vUp" class="sk">0m</span></div><div class="sub" id="vUpS">—</div><div class="spark"></div></article>
+        <article class="tile"><div class="tl"><span class="lab">${v3ic("target")}Best share</span></div><div class="val"><span id="vBest" class="sk">—</span></div><div class="sub" id="vBestS">—</div><div class="spark"></div></article>
+      </section>
+
+      <section class="card mining" id="secMining" style="--n:2">
+        <div class="ch"><h2>${v3ic("box")}Mining</h2><div class="r"><span class="hide-phone" id="mineFresh"></span><span id="mineLive"></span></div></div>
+        <div class="time" id="mineTime"></div>
+        <div class="mbody">
+          <div class="guess">
+            <div class="lab">${v3ic("zap")}Guesses this round</div>
+            <div class="gv"><span id="guessN">—</span><span class="unit" id="guessU"></span></div>
+            <div class="sub mono gx" id="guessX">—</div>
+            <div class="sub" id="guessSub">hashes tried since the last network block</div>
+          </div>
+          <div class="mstats" id="mineStats">
+            <div><span>Pool</span><b>—</b></div>
+            <div><span>Block height</span><b>—</b></div>
+            <div><span>Shares &amp; worker</span><b>—</b></div>
+            <div><span>Last share</span><b>—</b></div>
+          </div>
+        </div>
+        <div class="today"><span class="sub" id="mineToday">—</span><div id="mineMiles"></div></div>
+      </section>
+
+      <section class="card lotto" id="secLotto" style="--n:3">
+        <div class="ch"><h2>${v3ic("ticket")}Lottery</h2><div class="r"><span id="lotMeta"></span><span id="lotLive"></span>${opt("badges") ? `<button class="lnk" data-sheet="badges">Badges ${v3ic("chev")}</button>` : ""}</div></div>
+        <div class="meter" id="lotMeter"></div>
+        <div class="lgrid" id="lotGrid"></div>
+        <div class="lsub only-desk" id="lotSubDesk">
+          <div><h3>Best shares <span id="lotBestN">top 3</span></h3><div id="lotBestDesk"></div></div>
+          <div><h3>Network blocks <span id="lotTipDesk"></span></h3><div id="lotBlkDesk"></div></div>
+        </div>
+      </section>
+
+      <section class="card feed only-phone" style="--n:4">
+        <div class="ch"><h2>${v3ic("target")}Best shares &amp; blocks</h2><div class="r"><span id="feedTip"></span></div></div>
+        <div class="cols2">
+          <div><h3>Best shares <span>top 3</span></h3><div id="feedBest"></div><div id="feedMiles"></div></div>
+          <div><h3>Network blocks <span>latest</span></h3><div id="feedBlk"></div></div>
+        </div>
+      </section>
+
+      <section class="card therm" id="secTemps" style="--n:5">
+        <div class="ch"><h2>${v3ic("thermo")}Thermals</h2><div class="r"><span class="legend" id="thermLegend"></span></div></div>
+        <div class="tbody">
+          <div class="tchart" id="tChart"></div>
+          <div class="cwrap" id="chipWrap"></div>
+        </div>
+        <div class="tfoot" id="thermFoot"></div>
+      </section>
+
+      <section class="card ps" id="secPools" style="--n:6">
+        <div class="ch"><h2>${v3ic("share")}Pool &amp; shares</h2><div class="r" id="psAlive"></div></div>
+        <div class="shstrip" id="psStrip"></div>
+        <div class="pbody">
+          <div class="plx" id="psPools"></div>
+          <div class="kv kfoot" id="psFoot"></div>
+        </div>
+      </section>
+
+      <section class="card ctl" id="secControls" style="--n:7">
+        <div class="ch"><h2>${v3ic("gear")}Controls</h2><div class="r"><span class="cf hide-phone">${v3ic("lock")}Confirms first</span><button class="lnk hide-phone" data-sheet="raw">All miner fields ${v3ic("chev")}</button>${isView() ? "" : `<button class="lnk only-phone" data-sheet="controls">More ${v3ic("chev")}</button>`}</div></div>
+        <div class="crow"><div class="cl"><b>Work speed</b><span id="ctlWsNow">—</span></div><div class="seg full" id="wsSeg"><button data-l="low">Low</button><button data-l="medium">Medium</button><button data-l="high">High</button></div></div>
+        <div class="crow" id="ctlFanRow"><div class="cl"><b>Fan</b><span id="ctlFanNow">—</span></div><div class="seg full" id="fanSeg"><button data-m="auto">Auto</button><button data-m="cooler">Cooler</button></div></div>
+        <div id="fanCooler" class="fan-cooler" hidden>
+          <div class="ctl-field"><div class="lab">Fixed speed <span class="num" id="fanPctVal">50%</span></div>
+            <div class="slider">${ic("fan", "sm")}<input type="range" id="fanPct" min="40" max="100" value="50" aria-label="Fan speed percent"></div></div>
+          <div class="apply-bar"><button class="btn ghost" id="fanBack">Back to Auto</button><span class="grow"></span><button class="btn" id="fanApply">Apply fan</button></div>
+        </div>
+        <div class="status-line" id="fanMsg"></div>
+        <div class="crow light" id="ctlLightRow"><div class="cl"><b>Light${isView() ? "" : ` <button class="light-btn" data-sheet="controls">Edit ${v3ic("chev")}</button>`}</b><span id="ctlLedNow">—</span></div>
+          <div class="led"><div class="lamp" id="ctlLamp" style="--lc:#ff6a00" title="Open light controls"><i></i></div>
+            <div class="sw" id="ctlSw">${V3_SWATCHES.map(c => `<button data-c="${c}" style="--c:${c}" aria-label="Light colour ${c}"></button>`).join("")}</div>
+            <div class="bri" id="ctlBri" title="Open light controls"><i style="width:80%"></i><em style="left:80%"></em></div></div>
+        </div>
+        <div class="autos" id="ctlAutos"><span class="al">Automations</span><span class="au"><i></i>Schedule <b>Off</b></span><span class="au"><i></i>Failover <b>Off</b></span><span class="au"><i></i>Light effects <b>Off</b></span></div>
+        <div class="devmini hide-phone" id="ctlDev"><span>—</span></div>
+      </section>
+
+      <section class="card dev only-phone" style="--n:8">
+        <div class="ch"><h2>${v3ic("box")}Device</h2><div class="r mono" id="devIp">—</div></div>
+        <div class="kv" id="devKv"></div>
+        <button class="rawbtn" data-sheet="raw">${v3ic("table")}All miner fields<span id="devRawCount">—</span>${v3ic("chev")}</button>
+      </section>
+    </main>`;
   },
+
+  wire: () => {
+    const mb = $("#minerBar");
+    if (mb) mb.onclick = (e) => {
+      const b = e.target.closest(".mc"); if (!b) return;
+      const id = b.dataset.m;
+      if (S.miner && id === S.miner.id) return;
+      localStorage.setItem("hw_miner", id);
+      const m = $("#view"); if (m) m.classList.add("swap");
+      boot();
+    };
+    const rseg = $("#rangeSeg");
+    if (rseg) rseg.onclick = (e) => {
+      const b = e.target.closest("button"); if (!b) return;
+      S.range = +b.dataset.r;
+      $$("#rangeSeg button").forEach(x => x.classList.toggle("on", x === b));
+      const hc = $("#heroChart"); if (hc) { delete hc.dataset.drawn; v3HeroChart(hc); }
+      DASH.updateVitals();
+    };
+    $("#app").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-sheet]");
+      if (b) { location.hash = "#/" + b.dataset.sheet; }
+    });
+    const ws = $("#wsSeg");
+    if (ws) ws.onclick = async (e) => {
+      const b = e.target.closest("button"); if (!b || !S.can) return;
+      const l = b.dataset.l, cur = (D().control || {}).work_name;
+      if (l === cur) return;
+      if (!await confirmDialog(`Set work speed to ${LEVEL[l]}?`, `From ${cur ? LEVEL[cur] || cur : "the current setting"} to <b style="color:var(--t1)">${LEVEL[l]}</b>. Hashrate, power use, heat and fan noise will change. The miner may take a minute to settle.`, `Set ${LEVEL[l]}`)) return;
+      const pw = await askMinerPassword(); if (pw == null) return;
+      send("/api/control/workmode", { miner: S.miner.id, mode: l, password: pw }, `Work speed set to ${LEVEL[l]}`, null);
+    };
+    const fseg = $("#fanSeg");
+    if (fseg) fseg.onclick = async (e) => {
+      const b = e.target.closest("button"); if (!b || !S.can || !(S.liveFan && S.liveFan.supported)) return;
+      const mode = b.dataset.m, cur = ((S.liveFan || {}).mode === "cooler") ? "cooler" : "auto";
+      if (mode === cur) return;
+      if (mode === "auto") {
+        if (!await confirmDialog("Return the fan to automatic speed?", "The miner will choose the fan speed again.", "Back to Auto")) return;
+        return sendFan("auto");
+      }
+      const n = clampFanPct((S.liveFan || {}).percent || 50);
+      if (!await confirmDialog(`Set a fixed fan speed of ${n}%?`, FAN_NOTE, `Set ${n}%`)) return;
+      return sendFan("cooler", n);
+    };
+    const swEl = $("#ctlSw");
+    if (swEl) swEl.onclick = (e) => {
+      const b = e.target.closest("button"); if (!b || isView()) return;
+      if (!S.ctl.init) ctlFromMiner();
+      S.ctl.color = b.dataset.c; S.ctl.dirty = true;
+      location.hash = "#/controls";
+    };
+    const lamp = $("#ctlLamp"); if (lamp) lamp.onclick = () => { if (!isView()) location.hash = "#/controls"; };
+    const bri = $("#ctlBri"); if (bri) bri.onclick = () => { if (!isView()) location.hash = "#/controls"; };
+    MINING.wire();
+    DASH.updateTop();
+  },
+
+  updateTop: () => {
+    const ms = (S.state && S.state.miners) || [];
+    const curId = S.miner ? S.miner.id : "";
+    const f = S.fleet;
+    const byId = {};
+    if (f && f.miners) f.miners.forEach(x => { byId[x.id] = x; });
+    const mb = $("#minerBar");
+    if (mb) {
+      const key = ms.map(m => m.id).join(",");
+      if (mb.dataset.ids !== key) {
+        mb.dataset.ids = key;
+        mb.innerHTML = ms.map(m => `<button class="mc" data-m="${esc(m.id)}"><span class="dot warn"></span><span class="nm">${esc(m.name)}</span><span class="ip">${m.kind === "remote" ? "Preview" : esc(m.host)}</span><span class="hr">—</span></button>`).join("");
+      }
+      ms.forEach(m => {
+        const btn = mb.querySelector(`.mc[data-m="${CSS.escape(m.id)}"]`);
+        if (!btn) return;
+        const fm = byId[m.id];
+        let dotCls = "warn", hrHTML = "—";
+        if (fm) {
+          dotCls = fm.online ? "" : "bad";
+          if (fm.online && isNum(fm.ths)) hrHTML = `${Number(fm.ths).toFixed(2)}<small>TH/s</small>`;
+        } else if (m.id === curId && S.data) {
+          dotCls = S.data.ok ? "" : "bad";
+          const hv = heroVal();
+          if (S.data.ok && isNum(hv)) hrHTML = `${hv.toFixed(2)}<small>TH/s</small>`;
+        }
+        btn.classList.toggle("on", m.id === curId);
+        const dot = btn.querySelector(".dot");
+        if (dot) dot.className = "dot" + (dotCls ? " " + dotCls : "");
+        const nm = btn.querySelector(".nm");
+        if (nm && nm.textContent !== m.name) nm.textContent = m.name;
+        const hr = btn.querySelector(".hr");
+        if (hr && hr.innerHTML !== hrHTML) hr.innerHTML = hrHTML;
+      });
+    }
+    const fb = $("#fleetBar");
+    if (fb) {
+      if (f && f.total > 0) {
+        fb.hidden = false;
+        const ths = isNum(f.total_ths) ? Number(f.total_ths).toFixed(2) : "—";
+        const wBit = isNum(f.total_w) ? `<span class="sep"></span><div class="f"><b>${Math.round(f.total_w)}</b> W</div>` : "";
+        const html = `<div class="f">Fleet <b>${ths}</b> TH/s</div>${wBit}<span class="sep"></span><div class="f"><b>${f.online}</b> of ${f.total} online</div>`;
+        if (fb.innerHTML !== html) fb.innerHTML = html;
+      } else {
+        fb.hidden = true;
+      }
+    }
+  },
+
+  updateVitals: () => {
+    const d = D(), off = !d || d.ok === false;
+    const t = d.temps || {}, p = d.power || {}, fn = d.fan || {}, u = d.uptime || {}, hr = heroVal();
+    const eff = isNum(p.watts) && isNum(hr) && hr > 0 ? p.watts / hr : null;
+    const ghw = isNum(p.watts) && p.watts > 0 && isNum(hr) ? (hr * 1000) / p.watts : null;
+    const secs = S.range || 3600;
+    const setV = (id, v) => { const e = unsk($("#" + id)); if (e) e.textContent = v; };
+
+    setV("vTmp", off ? "—" : isNum(t.max) ? fmt(t.max, 0) : "—");
+    if ($("#vTmpS")) $("#vTmpS").innerHTML = off ? "—" : `avg <b>${isNum(t.avg) ? fmt(t.avg, 0) + "°" : "—"}</b> · target <b>${Math.round(tgtOf())}°</b>`;
+    if ($("#spTmp")) $("#spTmp").innerHTML = off ? "" : v3Spark(recent("tmax", secs), "#f08a3c", { target: tgtOf() });
+
+    setV("vPow", off ? "—" : isNum(p.watts) ? fmt(p.watts, 0) : "—");
+    if ($("#vPowS")) $("#vPowS").innerHTML = off ? "—" : `<b>${isNum(p.voltage_v) ? fmt(p.voltage_v, 2) + " V" : "—"}</b> · MPO ${isNum(p.mpo_w) ? fmt(p.mpo_w, 0) + " W" : "—"}`;
+    if ($("#spPow")) $("#spPow").innerHTML = off ? "" : v3Spark(recent("w", secs), "#c9cdd4");
+
+    setV("vEff", off ? "—" : isNum(eff) ? fmt(eff, 1) : "—");
+    if ($("#vEffS")) $("#vEffS").innerHTML = off ? "—" : `<b>${isNum(ghw) ? fmt(ghw, 1) : "—"}</b> GH/W`;
+    if ($("#spEff")) $("#spEff").innerHTML = off ? "" : v3Spark(recent(histEff, secs), "#3ccf8e");
+
+    setV("vFan", off ? "—" : isNum(fn.rpm) ? fmt(fn.rpm, 0) : "—");
+    const fanMode = (S.liveFan && S.liveFan.mode === "cooler") ? "Cooler" : "Auto";
+    if ($("#vFanS")) $("#vFanS").innerHTML = off ? "—" : `<b>${isNum(fn.percent) ? fmt(fn.percent, 0) + "%" : "—"}</b> · ${fanMode}`;
+    if ($("#spFan")) $("#spFan").innerHTML = off ? "" : v3Spark(recent("rpm", secs), "#6fb3d9");
+
+    setV("vUp", off ? "—" : (u.human || "—"));
+    const sinceUnix = u.seconds ? Math.round(Date.now() / 1000 - u.seconds) : 0;
+    if ($("#vUpS")) $("#vUpS").textContent = off || !sinceUnix ? "—" : "since " + absTime(sinceUnix);
+
+    const best = MINING.best();
+    const cl = S.lot && S.lot.odds && isNum(S.lot.odds.best_share_closeness) ? S.lot.odds.best_share_closeness : 0;
+    setV("vBest", best > 0 ? big(best, 2) : "—");
+    if ($("#vBestS")) $("#vBestS").innerHTML = cl > 0 ? `<b>${pct(cl)}</b> to block` : "—";
+  },
+
+  updateThermals: () => {
+    const d = D(), off = !d || d.ok === false;
+    const t = d.temps || {}, fn = d.fan || {};
+    if ($("#thermLegend")) {
+      $("#thermLegend").innerHTML = `<span><i style="background:#f08a3c"></i>Max ${!off && isNum(t.max) ? fmt(t.max, 0) + "°" : "—"}</span><span><i style="background:#d4a24a"></i>Avg ${!off && isNum(t.avg) ? fmt(t.avg, 0) + "°" : "—"}</span><span><i style="background:#6fb3d9"></i>Board ${!off && isNum(t.ambient) ? fmt(t.ambient, 0) + "°" : "—"}</span>`;
+    }
+    const cw = $("#chipWrap");
+    if (cw) {
+      const temps = !off && d.chips && Array.isArray(d.chips.temps) ? d.chips.temps.filter(isNum).map(Number) : [];
+      if (!temps.length) {
+        cw.innerHTML = `<div class="chead"><span>Chips</span><span>—</span></div><div class="v3-empty">${off ? "—" : "No per-chip data in this reply."}</div>`;
+      } else {
+        const cmin = Math.min(...temps), cmax = Math.max(...temps);
+        const cavg = temps.reduce((a, b) => a + b, 0) / temps.length;
+        const hot = temps.indexOf(cmax);
+        const bLo = cmin - 3, bHi = Math.max(cmax + 3, cmin + 9);
+        const tgt = tgtOf();
+        const barCol = (v) => {
+          if (v > tgt) return "#e5484d";
+          const f = Math.max(0, Math.min(1, (v - cmin) / Math.max(1, cmax - cmin)));
+          const a = [122, 138, 160], b = [224, 160, 84];
+          return `rgb(${a.map((x, i) => Math.round(x + (b[i] - x) * f)).join(",")})`;
+        };
+        const bars = temps.map((v, i) => `<div class="cb${i === hot ? " hot" : ""}${i === hot && v > tgt ? " over" : ""}"><div class="cbt">${i === hot ? '<i class="hd"></i>' : ""}<b style="height:${(34 + ((v - bLo) / (bHi - bLo)) * 62).toFixed(1)}%;background:${barCol(v)}"></b></div><span class="cv">${Math.round(v)}</span><span class="ci">${i + 1}</span></div>`).join("");
+        cw.innerHTML = `<div class="chead"><span>Chips</span><span>hottest · chip ${hot + 1}</span></div><div class="cbars" style="grid-template-columns:repeat(${temps.length},minmax(0,1fr))">${bars}</div><div class="csum"><span>Min <b>${Math.round(cmin)}°</b></span><span>Avg <b>${cavg.toFixed(1)}°</b></span><span>Max <b>${Math.round(cmax)}°</b></span><span>Spread <b>${Math.round(cmax - cmin)}°</b></span></div>`;
+      }
+    }
+    if ($("#thermFoot")) {
+      const fanTxt = !off && isNum(fn.rpm) ? `${fmt(fn.rpm, 0)} RPM${isNum(fn.percent) ? ` <em>${fmt(fn.percent, 0)}%</em>` : ""}` : "—";
+      $("#thermFoot").innerHTML = `<span>Target<b>${off ? "—" : Math.round(tgtOf()) + "°"}</b></span><span>Board<b>${!off && isNum(t.ambient) ? fmt(t.ambient, 0) + "°" : "—"}</b></span><span>Outlet<b>${!off && isNum(t.outlet) ? fmt(t.outlet, 0) + "°" : "—"}</b></span><span>Fan<b>${fanTxt}</b></span>`;
+    }
+  },
+
+  updatePools: () => {
+    const d = D(), off = !d || d.ok === false;
+    const sh = d.shares || {}, ps = d.pools || [], er = d.errors || {};
+    const alive = ps.filter(p => (p.status || "").toLowerCase() === "alive").length;
+    if ($("#psAlive")) {
+      $("#psAlive").innerHTML = ps.length ? v3pill(`${alive} of ${ps.length} alive`, alive === ps.length ? "good" : alive > 0 ? "amber" : "bad") : "";
+    }
+    const acc = isNum(sh.accepted) ? +sh.accepted : 0;
+    const rej = isNum(sh.rejected) ? +sh.rejected : 0;
+    const stl = isNum(sh.stale) ? +sh.stale : 0;
+    const tot = acc + rej + stl;
+    const accPct = tot > 0 ? (acc / tot * 100) : 0;
+    const stlPct = tot > 0 ? (stl / tot * 100) : 0;
+    const rejPct = tot > 0 ? (rej / tot * 100) : 0;
+    if ($("#psStrip")) {
+      $("#psStrip").innerHTML = `<div class="sh-top"><span class="val">${off ? "—" : fmt(acc)}</span><span class="sub">accepted</span><span class="pct">${off || !tot ? "—" : accPct.toFixed(2) + "%"}</span></div>
+        <div class="shbar"><div class="bar">${tot > 0 ? `<i style="width:${accPct.toFixed(2)}%;background:#3ccf8e"></i>${stl > 0 ? `<i style="width:${Math.max(0.6, stlPct).toFixed(2)}%;background:#d4a24a"></i>` : ""}${rej > 0 ? `<i style="width:${Math.max(0.6, rejPct).toFixed(2)}%;background:#f06363"></i>` : ""}` : ""}</div>
+          <div class="bl"><span><i style="background:#3ccf8e"></i>Accepted</span><span><i style="background:#d4a24a"></i>Stale ${fmt(stl)}</span><span><i style="background:#f06363"></i>Rejected ${fmt(rej)}</span></div></div>`;
+    }
+    if ($("#psPools")) {
+      const rows = ps.slice(0, 3).map((p, i) => {
+        const isAct = !!p.stratum_active;
+        const aliveP = (p.status || "").toLowerCase() === "alive";
+        const stTxt = isAct ? "Active" : aliveP ? "Standby" : (p.status || "Down");
+        const stCls = isAct ? "amber" : aliveP ? "" : "bad";
+        const url = hostOf(p.stratum_url || p.url || "—").replace(/^stratum\+(tcp|ssl):\/\//i, "");
+        const wk = workerLabel(p.user, i + 1);
+        const rejStl = isNum(p.rejected) || isNum(p.stale) ? `${fmt(p.rejected || 0)} · ${fmt(p.stale || 0)}` : "— · —";
+        return `<div class="pool ${isAct ? "act" : ""}"><span class="pn">${i + 1}</span><div class="pu"><div class="url mono">${esc(url)}</div><div class="wk">${esc(wk)}</div></div><span class="c">${isNum(p.accepted) ? fmt(p.accepted) : "—"}</span><span class="c rej">${rejStl}</span>${v3pill(stTxt, stCls)}</div>`;
+      }).join("");
+      $("#psPools").innerHTML = `<div class="pool hd"><span></span><span>Pool · worker</span><span class="c">Accepted</span><span class="c rej">Rej · stale</span><span></span></div>${rows || '<div class="v3-empty">No pools reported.</div>'}`;
+    }
+    if ($("#psFoot")) {
+      const lastU = MINING.lastShareUnix();
+      const best = MINING.best();
+      const fo = S.feat && S.feat.opts && S.feat.opts.failover && S.feat.opts.failover.on ? "On" : "Off";
+      $("#psFoot").innerHTML = `
+        <div><span>Hardware errors</span><b>${off ? "—" : fmt(sh.hw_errors)}</b></div>
+        <div><span>Chip error rate</span><b>${off || !isNum(sh.dh_pct) ? "—" : fmt(sh.dh_pct, 3) + "%"}</b></div>
+        <div><span>Best share</span><b>${best > 0 ? big(best, 2) : "—"}</b></div>
+        <div><span>Pool ping</span><b>${!off && isNum(er.ping_ms) ? fmt(er.ping_ms, 0) + " ms" : "—"}</b></div>
+        <div><span>Last share</span><b>${lastU ? MINING.agoText(lastU) : "—"}</b></div>
+        <div><span>Blocks found</span><b>${off ? "—" : fmt(sh.found_blocks || 0)}</b></div>
+        <div><span>Failover</span><b>${fo}</b></div>`;
+    }
+  },
+
+  updateControls: () => {
+    const d = D(), c = d.control || {}, fn = d.fan || {}, id = d.identity || {}, u = d.uptime || {}, er = d.errors || {};
+    const ctlCard = $("#secControls");
+    if (ctlCard) ctlCard.classList.toggle("ctl-locked", !S.can || isView());
+    const wsName = c.work_name ? (LEVEL[c.work_name] || cap(c.work_name)) : "—";
+    if ($("#ctlWsNow")) $("#ctlWsNow").textContent = c.work_name ? "Currently " + wsName : "—";
+    $$("#wsSeg button").forEach(b => { b.classList.toggle("on", b.dataset.l === c.work_name); b.disabled = !S.can || isView(); });
+
+    const fanRow = $("#ctlFanRow");
+    if (fanRow) {
+      fanRow.hidden = isView();
+      // Fan control not supported by this miner: keep the row, but read-only.
+      const fanUnsupported = !(S.liveFan && S.liveFan.supported);
+      fanRow.classList.toggle("fan-ro", fanUnsupported);
+      const coolerBox = $("#fanCooler");
+      if (coolerBox && (fanRow.hidden || fanUnsupported)) coolerBox.hidden = true;
+      const mode = (S.liveFan && S.liveFan.mode === "cooler") ? "cooler" : "auto";
+      const rpmTxt = isNum(fn.rpm) ? fmt(fn.rpm, 0) + " RPM · " : "";
+      const fanNow = $("#ctlFanNow");
+      if (fanNow) fanNow.textContent = fanUnsupported ? rpmTxt + "Not supported" : rpmTxt + (mode === "cooler" ? "Cooler" : "Auto");
+      const fanSeg = $("#fanSeg");
+      if (fanSeg) {
+        if (fanUnsupported) fanSeg.setAttribute("aria-disabled", "true"); else fanSeg.removeAttribute("aria-disabled");
+      }
+      $$("#fanSeg button").forEach(b => {
+        b.classList.toggle("on", b.dataset.m === mode);
+        b.disabled = fanUnsupported || !S.can || isView();
+        if (fanUnsupported) { b.tabIndex = -1; b.setAttribute("aria-disabled", "true"); }
+        else { b.removeAttribute("tabindex"); b.removeAttribute("aria-disabled"); }
+      });
+    }
+
+    const modeName = c.led_mode ? (MODE[c.led_mode] || cap(c.led_mode)) : "—";
+    const bri = isNum(c.led_brightness) ? Math.max(0, Math.min(100, +c.led_brightness)) : 0;
+    const hex = (c.led_hex || "#ff6a00").toLowerCase();
+    if ($("#ctlLedNow")) $("#ctlLedNow").textContent = c.led_mode ? `${modeName}${isNum(c.led_brightness) ? " · " + bri + "%" : ""}` : "—";
+    if ($("#ctlLamp")) $("#ctlLamp").style.setProperty("--lc", hex);
+    $$("#ctlSw button").forEach(b => b.classList.toggle("on", b.dataset.c.toLowerCase() === hex));
+    const briEl = $("#ctlBri");
+    if (briEl) {
+      const bar = briEl.querySelector("i"), knob = briEl.querySelector("em");
+      if (bar) bar.style.width = bri + "%";
+      if (knob) knob.style.left = bri + "%";
+    }
+
+    const mdl = modelName(id.product, id.model) || "Avalon Miner";
+    const chipsN = id.chips || (d.chips && d.chips.temps ? d.chips.temps.length : 0);
+    const mdlFull = chipsN ? `${mdl} · ${chipsN} chips` : mdl;
+    const nf = (er.net_fail || []).filter(x => x && x.unix);
+    const lastDrop = nf.length ? nf[nf.length - 1].unix : 0;
+    const dropTxt = lastDrop ? `${absTime(lastDrop)} · ${rel(lastDrop)}` : "None";
+    if ($("#ctlDev")) {
+      $("#ctlDev").innerHTML = `<span class="dm-l">${esc(mdlFull)}</span><span class="mono fwx">${esc(id.firmware || "—")}</span><span class="drx">Drops <b>${esc(dropTxt)}</b></span>`;
+    }
+    if ($("#devIp")) $("#devIp").textContent = (S.miner && S.miner.host) || d.miner_host || "—";
+    if ($("#devKv")) {
+      $("#devKv").innerHTML = `
+        <div><span>Model</span><b>${esc(mdlFull)}</b></div>
+        <div><span>Firmware</span><b class="mono">${esc(id.firmware || "—")}</b></div>
+        <div><span>Work speed</span><b>${esc(wsName)}</b></div>
+        <div><span>Light</span><b>${c.led_mode ? `${esc(modeName)}${isNum(c.led_brightness) ? " · " + bri + "%" : ""}` : "—"}</b></div>
+        <div><span>Uptime</span><b>${esc(u.human || "—")}</b></div>
+        <div><span>Network drops</span><b>${esc(dropTxt)}</b></div>`;
+    }
+    if ($("#devRawCount")) {
+      const cnt = Object.keys(d.mm_fields || {}).length;
+      $("#devRawCount").textContent = cnt ? `${cnt} fields` : "—";
+    }
+    if (S.route === "controls") updateControlsSheet();
+    if (S.route === "raw") VIEWS.raw.update();
+  },
+
+  drawCharts: () => {
+    requestAnimationFrame(() => {
+      v3HeroChart($("#heroChart"));
+      v3TempChart($("#tChart"));
+    });
+  },
+
   update: (first) => {
-    if (!$("#kpiRow")) return;
-    [VIEWS.overview, VIEWS.performance, VIEWS.hardware, VIEWS.pools, VIEWS.controls].forEach(v => v.update(first));
-    if ($("#secRaw").open) VIEWS.raw.update();
-    const mt = $("#minerTitle"); if (mt) mt.textContent = minerTitle();
+    if (!$("#app")) return;
+    const d = D(), off = !d || d.ok === false;
+    const hr = d.hashrate || {}, hv = heroVal(), c = d.control || {};
+    const wsName = c.work_name ? (LEVEL[c.work_name] || cap(c.work_name)) : "—";
+
+    if ($("#heroLab")) $("#heroLab").textContent = "Hashrate · " + minerTitle();
+    const hrEl = unsk($("#hrLive"));
+    if (hrEl) hrEl.textContent = off || !isNum(hv) ? "—" : hv.toFixed(3);
+
+    const tr = off ? { html: "", dir: "wait" } : trend1h(hv, h => h.hhero || h.h5m);
+    const dl = $("#hrDelta");
+    if (dl) {
+      if (tr && tr.dir && tr.dir !== "wait" && tr.dir !== "flat" && isNum(tr.p)) {
+        dl.hidden = false;
+        dl.className = "delta " + (tr.p >= 0 ? "up" : "dn");
+        dl.textContent = `${tr.p >= 0 ? "↑" : "↓"} ${Math.abs(tr.p).toFixed(1)}%`;
+      } else {
+        dl.hidden = true;
+      }
+    }
+    if ($("#hr5m")) $("#hr5m").textContent = off || !isNum(hr.ths_5m) ? "—" : Number(hr.ths_5m).toFixed(3);
+    if ($("#hrBoot")) $("#hrBoot").textContent = off || !isNum(hr.ths_avg) ? "—" : Number(hr.ths_avg).toFixed(3);
+    if ($("#hrWs")) $("#hrWs").textContent = off ? "—" : wsName;
+    if ($("#hrSubPhone")) {
+      $("#hrSubPhone").innerHTML = off ? "Miner offline" : `5m avg <b>${isNum(hr.ths_5m) ? Number(hr.ths_5m).toFixed(3) : "—"}</b> · boot <b>${isNum(hr.ths_avg) ? Number(hr.ths_avg).toFixed(3) : "—"}</b> · ${esc(wsName)}`;
+    }
+
+    renderAlert();
+    renderOffline();
+    const ban = $("#appBanners");
+    if (ban) {
+      const hasVisible = [...ban.children].some(ch => !ch.hidden && ch.innerHTML.trim() !== "");
+      ban.classList.toggle("empty", !hasVisible);
+    }
+
+    DASH.updateTop();
+    DASH.updateVitals();
+    DASH.updateThermals();
+    DASH.updatePools();
+    DASH.updateControls();
     MINING.update();
+    autoCard();
   },
 };
 
@@ -1293,18 +1968,21 @@ const MINING = {
     return `<span class="fresh-bit${stale ? " stale" : ""}">${esc(label)} ${stale ? "stale · " : ""}${when}${extra || ""}</span>`;
   },
   tickFresh() {
-    const el = $("#mineFresh"); if (!el) return;
+    const el = $("#mineFresh"), lv = $("#mineLive");
+    if (!el && !lv) return;
     const d = D(), n = this.netInfo();
     const minerAt = d && d.fetched_at_unix;
     const netAt = S.netFetchedAt || (isNum(n.network_age) ? Date.now() / 1000 - n.network_age : 0);
-    const priceAt = S.priceFetchedAt || (isNum(n.price_age) ? Date.now() / 1000 - n.price_age : 0);
-    const live = n.ws_live ? '<span class="live-chip" title="mempool.space websocket connected"><i></i>Live</span>' : "";
-    const bits = [this.freshBit("Miner", minerAt, minerStaleLimit())];
-    if (n.network_on) bits.push(this.freshBit("Network", netAt, 15 * 60, live));
-    if (n.price_on) bits.push(this.freshBit("Price", priceAt, 10 * 60));
-    el.innerHTML = bits.join("");
+    const fmtAge = (u) => {
+      if (!u) return "—";
+      const s = Math.max(0, Math.floor(Date.now() / 1000 - u));
+      return s < 60 ? s + "s ago" : rel(u);
+    };
+    const bits = ["Miner " + fmtAge(minerAt)];
+    if (n.network_on) bits.push("Network " + fmtAge(netAt));
+    if (el) el.textContent = bits.join(" · ");
+    if (lv) lv.innerHTML = n.ws_live ? v3pill("Live", "live") : "";
   },
-  cell(k, v, s, id) { return `<div class="mine-cell"${id ? ` id="${id}"` : ""}><div class="kpi-k">${k}</div><div class="mine-v num">${v}</div>${s ? `<div class="kpi-s">${s}</div>` : ""}</div>`; },
   workerName(ap, index) { return workerLabel((ap && (ap.user || ap.worker)) || "", index); },
   lastShareUnix() {
     const ap = activePool();
@@ -1315,152 +1993,83 @@ const MINING = {
     return best || 0;
   },
   paintGuess() {
-    const el = $("#mineGuessN"), sub = $("#mineGuessS"), note = $("#mineGuessNote"), tag = $("#mineGuessTag"); if (!el) return;
+    const gN = $("#guessN"), gU = $("#guessU"), gX = $("#guessX"), gS = $("#guessSub");
+    if (!gN) return;
     const d = D(), hv = heroVal(), tip = this.tipMeta(), R = S.round;
-    const setNote = (html) => { if (!note) return; if (note._h !== html) { note._h = html; note.innerHTML = html; } note.hidden = !html; };
-    const setTag = (on) => { if (tag) tag.hidden = !on; };
-    if (!(d && d.ok)) { el.textContent = "—"; if (sub) sub.textContent = "Hidden while the miner is offline"; setNote(""); setTag(false); return; }
+    if (!(d && d.ok)) {
+      gN.textContent = "—"; if (gU) gU.textContent = "";
+      if (gX) gX.textContent = "—";
+      if (gS) gS.textContent = "Hidden while the miner is offline";
+      return;
+    }
     if (R && R.exact && R.height) {
-      el.textContent = groupDigits(roundNow(R, hv, Date.now(), (S.pollS || 5) * 2 + 3));
-      if (sub) sub.innerHTML = `hashes tried since block <b class="num">${fmt(R.height)}</b>, from the miner's own counter`;
-      setTag(false);
-      const rs = R.restarts || [], last = rs[rs.length - 1], n = R.n_restarts || rs.length;
-      if (last) {
-        const at = new Date(last.t * 1000).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-        setNote(`${ic("rotate-ccw", "sm")}<span>Miner restarted at ${esc(at)}; count includes ~${fmt(last.down_s || 0)} s downtime${n > 1 ? ` · ${fmt(n)} restarts this round` : ""}</span>`);
-      } else setNote("");
+      const val = roundNow(R, hv, Date.now(), (S.pollS || 5) * 2 + 3);
+      const [num, unit] = v3BigGuesses(val);
+      gN.textContent = num; if (gU) gU.textContent = unit;
+      if (gX) gX.textContent = groupDigits(val);
+      const rs = R.restarts || [], last = rs[rs.length - 1];
+      const rNote = last ? ` · restarted at ${new Date(last.t * 1000).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })} (~${fmt(last.down_s || 0)} s downtime)` : "";
+      if (gS) gS.textContent = `hashes tried since block ${fmt(R.height)} · counted by the miner${rNote}`;
       return;
     }
-    // No exact count for this round: show the clearly labelled estimate.
     const partial = R && R.partial && R.height, h = (partial ? R.height : 0) || tip.height;
-    const why = partial ? (R.partial_why === "unreachable" ? "partial, the miner wasn't answering when the block arrived" : "partial, HashWatch was offline") : "";
     if (!(isNum(hv) && hv > 0 && tip.time)) {
-      el.textContent = "—"; setTag(false);
-      if (sub) sub.textContent = !tip.time ? (this.netInfo().network_on ? "Waiting for the last block's time" : "Network data is off in Settings") : "hashes tried since the last network block";
-      setNote(why ? `${ic("info", "sm")}<span>${esc(why)}</span>` : "");
+      gN.textContent = "—"; if (gU) gU.textContent = "";
+      if (gX) gX.textContent = "—";
+      if (gS) gS.textContent = !tip.time ? (this.netInfo().network_on ? "Waiting for the last block's time" : "Network data is off in Settings") : "hashes tried since the last network block";
       return;
     }
-    el.textContent = groupDigits(estimateSince(hv, tip.time, Date.now()));
-    setTag(true);
-    const blk = h ? ` since block <b class="num">${fmt(h)}</b>` : "";
-    if (sub) sub.innerHTML = `estimated${blk} at ${fmt(hv, 3)} TH/s × time`;
-    setNote(why ? `${ic("info", "sm")}<span>${esc(why)}; the miner's own count starts with the next block</span>`
-      : (R && R.counter === false ? `${ic("info", "sm")}<span>This miner doesn't report a hash counter</span>` : ""));
-  },
-  showToast(title) {
-    const el = $("#mineToast"); if (!el) return;
-    el.hidden = false;
-    el.innerHTML = `${ic("sparkles", "sm")}<span>${esc(title)}</span>`;
-    const card = $("#secMining");
-    if (card) { card.classList.remove("best-glow"); void card.offsetWidth; card.classList.add("best-glow"); }
-    if (this._toastT) clearTimeout(this._toastT);
-    this._toastT = setTimeout(() => { el.hidden = true; if (card) card.classList.remove("best-glow"); }, 8000);
-  },
-  updateRace() {
-    const el = $("#mineRace"); if (!el) return;
-    const n = this.netInfo(), blocks = this.netBlocks().slice(), tip = this.tipMeta();
-    if (!n.network_on) {
-      this._raceKey = "off";
-      el.innerHTML = `<div class="race-empty t3">${ic("eye-off", "sm")}Turn on network data in Settings to watch the block race.</div>`;
-      return;
-    }
-    blocks.sort((a, b) => (a.height || 0) - (b.height || 0));
-    const shown = blocks.slice(-6);
-    const key = shown.map(b => b.height).join(",") + ":" + (tip.height || "");
-    const next = n.mempool_next || {};
-    const fill = isNum(next.fill) ? Math.max(0, Math.min(1, +next.fill)) : 0;
-    if (this._raceKey !== key) {
-      const freshH = tip.height && this._tipH && tip.height !== this._tipH;
-      this._tipH = tip.height || this._tipH;
-      this._raceKey = key;
-      el.innerHTML = shown.map(b => {
-        const isTip = tip.height && b.height === tip.height;
-        return `<div class="race-blk${isTip && freshH ? " fresh" : ""}" data-h="${b.height}">
-          <span class="race-h num">${fmt(b.height)}</span>
-          <span class="race-p">${esc(b.pool || "Unknown")}</span>
-          <span class="race-t t3">${b.time ? rel(b.time) : ""}</span>
-        </div>`;
-      }).join("") + `<div class="race-blk race-now" title="Next block filling from the mempool">
-        <div class="race-fill" id="mineNextFill" style="height:${(fill * 100).toFixed(1)}%"></div>
-        <span class="race-h">Next</span>
-        <span class="race-p num" id="mineNextPct">${isNum(next.fill) ? (fill * 100).toFixed(0) + "%" : "—"}</span>
-        <span class="race-t t3" id="mineNextTx">${isNum(next.n_tx) ? fmt(next.n_tx) + " tx" : "waiting for mempool"}</span>
-      </div>`;
-      el.scrollLeft = el.scrollWidth;
-    } else {
-      const bar = $("#mineNextFill"), pctEl = $("#mineNextPct"), tx = $("#mineNextTx");
-      if (bar) bar.style.height = (fill * 100).toFixed(1) + "%";
-      if (pctEl) pctEl.textContent = isNum(next.fill) ? (fill * 100).toFixed(0) + "%" : "—";
-      if (tx) tx.textContent = isNum(next.n_tx) ? fmt(next.n_tx) + " tx" : "waiting for mempool";
-    }
+    const val = estimateSince(hv, tip.time, Date.now());
+    const [num, unit] = v3BigGuesses(val);
+    gN.textContent = num; if (gU) gU.textContent = unit;
+    if (gX) gX.textContent = groupDigits(val);
+    const why = partial ? (R.partial_why === "unreachable" ? " · partial, miner unreachable" : " · partial, HashWatch was offline") : "";
+    if (gS) gS.textContent = `estimated${h ? " since block " + fmt(h) : ""} · at ${fmt(hv, 3)} TH/s${why}`;
   },
   update() {
     if (!$("#secMining")) return;
-    const d = D(), hv = heroVal(), grid = $("#mineGrid"); if (!grid) { this.tickFresh(); return; }
     this.tickFresh();
-    this.updateRace();
     this.paintGuess();
-    const m = S.mining || {}, h = m.height || {}, ap = activePool();
-    const pool = (h.pool || (ap ? (ap.stratum_url || ap.url || "").replace(/^stratum\+tcp:\/\//, "").replace(/:\d+$/, "") : "")) || "—";
-    const tip = this.tipMeta();
-    const height = tip.height ? fmt(tip.height) : ((h.has_height && h.height) ? fmt(h.height) : "—");
-    const heightSub = tip.height
-      ? (tip.time ? `New block ${this.agoText(tip.time)}` : "Waiting for the next block")
-      : ((h.has_height && h.height)
-        ? (h.changed_at ? `New block ${this.agoText(h.changed_at)}` : "")
-        : (d.ok ? "The pool isn't reporting a block height." : ""));
-    const acc = d.ok && isNum((d.shares || {}).accepted) ? +(d.shares.accepted) : null;
-    const ps = d.pools || [];
-    const worker = this.workerName(ap, poolIndex(ps, ap));
+    const d = D(), n = this.netInfo(), blocks = this.netBlocks().slice(), tip = this.tipMeta();
+    const phone = v3BP() === "iphone";
+    const timeEl = $("#mineTime");
+    if (timeEl) {
+      if (!n.network_on) {
+        timeEl.innerHTML = `<div class="v3-empty">Network data is off · <a href="#/settings">Settings › Privacy</a></div>`;
+      } else {
+        const count = phone ? 3 : 6;
+        const b = blocks.slice(0, count).reverse();
+        const nextTx = n.mempool_next && isNum(n.mempool_next.n_tx) ? fmt(n.mempool_next.n_tx) + " tx" : "pending";
+        timeEl.style.setProperty("--k", String(b.length + 1)); timeEl.innerHTML = `${b.map(x => `<div class="tn"><i></i><b>${fmt(x.height)}</b><span>${esc(x.pool || "Unknown")}</span><em data-rel="${x.time}">${rel(x.time)}</em></div>`).join("")}<div class="tn next"><i></i><b>Next</b><span>in progress</span><em>${esc(nextTx)}</em></div>`;
+      }
+    }
+    const ap = activePool(), ps = d.pools || [], apIdx = ap ? poolIndex(ps, ap) : 1;
+    const poolName = (S.mining && S.mining.height && S.mining.height.pool) || (ap ? hostOf(ap.stratum_url || ap.url) : "—");
+    const blkH = tip.height || (S.mining && S.mining.height && S.mining.height.height) || 0;
+    const acc = d.shares && isNum(d.shares.accepted) ? fmt(d.shares.accepted) : "—";
+    const wk = this.workerName(ap, apIdx);
     const lastU = this.lastShareUnix();
-    const sharesV = acc != null ? groupDigits(Math.round(acc)) : "—";
-    const sharesS = worker ? (worker.indexOf("Worker ") === 0 ? esc(worker) : "worker " + esc(worker)) : (d.ok ? "Accepted shares this session" : "");
-    const lastV = lastU ? this.agoText(lastU) : "—";
-    const lastS = lastU && ap && isNum(ap.last_share_diff) ? si(ap.last_share_diff) + " difficulty" : (d.ok ? "From the miner API" : "");
-    const flashH = tip.height || ((h.has_height && h.height) ? h.height : 0);
-    if (flashH && this._seenH && flashH !== this._seenH) {
-      const card = $("#secMining");
-      if (card) { card.classList.remove("flash"); void card.offsetWidth; card.classList.add("flash"); setTimeout(() => card.classList.remove("flash"), 1200); }
+    const lastDiff = ap && isNum(ap.last_share_diff) && ap.last_share_diff > 0 ? big(ap.last_share_diff, 2) + " diff" : "";
+    if ($("#mineStats")) {
+      $("#mineStats").innerHTML = `
+        <div><span>Pool</span><b>${esc(poolName)}</b></div>
+        <div><span>Block height</span><b>${blkH ? fmt(blkH) : "—"}</b></div>
+        <div><span>Shares &amp; worker</span><b>${acc}<small>${esc(wk)}</small></b></div>
+        <div><span>Last share</span><b>${lastU ? this.agoText(lastU) : "—"}${lastDiff ? `<small>${esc(lastDiff)}</small>` : ""}</b></div>`;
     }
-    if (flashH) this._seenH = flashH;
-    if (this._ready && acc != null && this._seenAcc != null && acc > this._seenAcc) {
-      const cell = $("#mineShares");
-      if (cell) { cell.classList.remove("share-pulse"); void cell.offsetWidth; cell.classList.add("share-pulse"); setTimeout(() => cell.classList.remove("share-pulse"), 900); }
+    const st = S.lot && S.lot.stats, td = st && st.today;
+    const best = this.best();
+    if ($("#mineToday")) {
+      if (td) {
+        const upH = td.online_sec ? Math.floor(td.online_sec / 3600) + "h " + Math.floor((td.online_sec % 3600) / 60) + "m" : "—";
+        $("#mineToday").innerHTML = `Today <b>${fmt(td.shares || 0)} shares</b> · best <b>${td.best_share ? big(td.best_share, 2) : (best ? big(best, 2) : "—")}</b> · uptime ${upH}`;
+      } else {
+        $("#mineToday").innerHTML = `Today <b>—</b>`;
+      }
     }
-    if (acc != null) this._seenAcc = acc;
-    const ever = this.best(), today = this.bestToday();
-    if (this._ready && ever > 0 && this._seenBest && ever > this._seenBest) this.showToast("New best: " + si(ever));
-    if (ever > 0) this._seenBest = ever;
-    else if (today > 0 && !this._seenBest) this._seenBest = today;
-    if (!this._ready) {
-      const hs = ((S.lot && S.lot.stats && S.lot.stats.highlights) || []);
-      const last = hs.length ? hs[hs.length - 1] : null;
-      if (last && last.t && Date.now() / 1000 - last.t < 15 * 60 && last.title) this.showToast(last.title);
-    }
-    this._ready = true;
-    grid.innerHTML =
-      this.cell("Live hashrate", d.ok && isNum(hv) ? `${fmt(hv, 3)} <small>TH/s</small>` : "—", "Live (chip-reported)") +
-      this.cell("Pool", esc(pool), "") +
-      this.cell("Block height", height, heightSub) +
-      this.cell("Shares & workers", sharesV, sharesS, "mineShares") +
-      this.cell("Last share", lastV, lastS, "mineLast");
-    const st = (S.lot && S.lot.stats) || {}, rec = $("#mineRecap");
-    if (rec) {
-      const shToday = st.today && isNum(st.today.shares) ? +st.today.shares : 0;
-      const bestT = today > 0 ? si(today) : (ever > 0 ? si(ever) : "—");
-      let up = "—";
-      if (st.today && isNum(st.today.online_sec) && st.today.online_sec > 0) {
-        const s = st.today.online_sec;
-        up = s >= 3600 ? (s / 3600).toFixed(s >= 10 * 3600 ? 0 : 1) + "h" : Math.max(1, Math.round(s / 60)) + "m";
-      } else if (d.ok && d.uptime && d.uptime.human) up = d.uptime.human;
-      const stones = (st.milestones || []).filter(b => b.earned);
-      rec.innerHTML = `<div class="recap-line">Today: <b class="num">${groupDigits(Math.round(shToday))}</b> shares, best <b class="num">${esc(bestT)}</b>, uptime <b>${esc(up)}</b></div>
-        ${stones.length ? `<div class="recap-ms">${stones.map(b => `<span class="ms-pill" title="${esc(b.desc || "")}">${ic(b.icon || "award", "sm")}${esc(b.title)}</span>`).join("")}</div>` : `<div class="recap-ms t3">Milestones show up here as you earn them — first 1M / 10M / 100M / 1B share, and uptime streaks.</div>`}`;
-    }
+    if ($("#mineMiles")) $("#mineMiles").innerHTML = v3MilestonesHTML(best);
   },
 };
-
-
 
 /* ---------------- raw ---------------- */
 VIEWS.raw = {
@@ -1960,74 +2569,79 @@ async function loadFeatures() {
   S.featT = setTimeout(loadFeatures, 30000);
 }
 const LOTTO = {
-  build: () => `
-    <section class="panel panel-pad lotto span-12" id="secLotto">
-      <div class="sec-h"><h2>${ic("ticket", "sm")}Lottery</h2><span class="t3" id="lotNet"></span></div>
-      <div class="lot-grid" id="lotGrid">${skList(150)}</div>
-      <div class="lot-close" id="lotClose"></div>
-    </section>
-    <section class="panel panel-pad span-5" id="secBest"><div class="sec-h"><h2>${ic("medal", "sm")}Best shares</h2><span class="t3" id="bestN"></span></div><div id="bestList">${skList(180)}</div></section>
-    <section class="panel panel-pad span-7" id="secBlocks"><div class="sec-h"><h2>${ic("blocks", "sm")}Network blocks</h2><span class="t3" id="blkTip"></span></div><div id="blkList">${skList(180)}</div></section>
-    <section class="panel panel-pad span-12" id="secBadges"><div class="sec-h"><h2>${ic("award", "sm")}${opt("badges") ? "Badges" : "Summary"}</h2><span id="streak"></span></div>${opt("badges") ? `<div class="badges" id="badgeList">${skList(90)}</div>` : ""}<div id="sumList"></div></section>`,
+  build: () => "",
   update: () => {
-    const L = S.lot; if (!L || !$("#lotGrid")) return;
+    const L = S.lot; if (!L || !$("#secLotto")) return;
     const o = L.odds || {}, st = L.stats || {}, net = L.net || {}, rw = L.reward;
-    const live = net.ws_live ? ' <span class="live-chip"><i></i>Live</span>' : "";
     const netAge = isNum(net.network_age) ? (S.netFetchedAt ? Date.now() / 1000 - S.netFetchedAt : net.network_age) : null;
     const stale = net.network_stale || (isNum(netAge) && netAge > 15 * 60);
-    $("#lotNet").innerHTML = !net.network_on ? `${ic("eye-off", "sm")}Network data off` : L.difficulty ? `difficulty <b class="num">${big(L.difficulty, 1)}</b>${stale ? ' · <span style="color:var(--warn)">stale</span>' : isNum(netAge) ? ' · <span class="t3">' + (netAge < 60 ? Math.max(0, Math.floor(netAge)) + "s ago" : rel(Date.now() / 1000 - netAge)) + "</span>" : ""}${live}` : "waiting for network data…";
+    if ($("#lotMeta")) {
+      $("#lotMeta").innerHTML = !net.network_on ? "Network data off"
+        : L.difficulty ? `difficulty ${big(L.difficulty, 0)}${stale ? ' · <span style="color:var(--warn)">stale</span>' : isNum(netAge) ? " · " + (netAge < 60 ? Math.max(0, Math.floor(netAge)) + "s ago" : rel(Date.now() / 1000 - netAge)) : ""}`
+        : "waiting…";
+    }
+    if ($("#lotLive")) $("#lotLive").innerHTML = net.ws_live ? v3pill("Live", "live") : "";
+
+    // Progress meter using v0.9.11 log scale: (log10(closeness) + 9) / 9 * 100
+    const best = MINING.best() || o.best_share || 0;
+    const cl = isNum(o.best_share_closeness) ? +o.best_share_closeness : (best > 0 && L.difficulty > 0 ? best / L.difficulty : 0);
+    const w = cl > 0 ? Math.max(1.5, Math.min(100, (Math.log10(cl) + 9) / 9 * 100)) : 0;
+    if ($("#lotMeter")) {
+      $("#lotMeter").innerHTML = `<div class="mh"><div><div class="lab">${v3ic("target")}Best share vs. a winning ticket</div><div class="mv"><b>${cl > 0 ? pct(cl) : "—"}</b><span>of a winning ticket</span></div></div><div class="mr"><span>Best share</span><b>${best > 0 ? big(best, 2) : "—"}</b><span>Block needs</span><b>${L.difficulty ? big(L.difficulty, 0) : "—"}</b></div></div>
+        <div class="track"><div class="fl" style="width:${w.toFixed(2)}%"></div><i class="mk" style="left:25%"></i><i class="mk" style="left:50%"></i><i class="mk" style="left:75%"></i><em class="knob" style="left:${w.toFixed(2)}%"></em></div>
+        <div class="scale"><span>1M</span><span>100M</span><span>10G</span><span>1T</span><span>block${L.difficulty ? " · " + big(L.difficulty, 0) : ""}</span></div>`;
+    }
+
     const minerOn = !(S.data && S.data.ok === false) && o.hashrate_hs > 0;
     const has = o.difficulty > 0 && minerOn;
-    const flips = has && o.one_in_per_day > 0 ? Math.round(Math.log(o.one_in_per_day) / Math.LN2) : 0;
-    const T = (icn, k, v, sub, cls) => `<div class="lot-t ${cls || ""}"><div class="label">${ic(icn, "sm")}${k}</div><div class="lot-v num">${v}</div><div class="sub">${sub}</div></div>`;
-    $("#lotGrid").innerHTML =
-      T("dice-5", "Chance today", has ? oneIn(o.one_in_per_day) : "—", has ? `${pct(o.per_day)} per day · ${pct(o.per_year)} per year${flips >= 2 ? " · like flipping heads " + flips + " times in a row" : ""}` : "needs hashrate and network difficulty", "hl") +
-      T("hourglass", "Time to block", has ? yrs(o.years_per_block) : "—", has ? `on average, at ${fmt(o.hashrate_hs / 1e12, 2)} TH/s. Every hash is a fresh draw.` : "") +
-      T("ticket", "Tickets today", words(st.tickets_today), `<b>${words(st.tickets_all)}</b> since ${st.first_seen ? esc(new Date(st.first_seen * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric" })) : "—"} · 1 hash = 1 ticket`) +
-      T("bitcoin", "Block reward", rw ? (rw.usd ? usd(rw.usd) : btc(rw.total_sat)) : "—", rw ? `${btc(rw.subsidy_sat)} + ${btc(rw.fees_sat)} fees${rw.usd ? " · " + usd(rw.price_usd) + "/BTC" : ""}` : (net.network_on ? "waiting for network data…" : "network data off in Settings"));
-    const best = o.best_share || 0, cl = o.best_share_closeness || 0;
-    const w = cl > 0 ? Math.max(1.5, Math.min(100, (Math.log10(cl) + 9) / 9 * 100)) : 0;
-    $("#lotClose").innerHTML = best ? `<div class="lc-row"><span>${ic("crosshair", "sm")}Your best share <b class="num">${big(best, 2)}</b> is <b class="num">${pct(cl)}</b> of a winning ticket</span><span class="t3">${L.difficulty ? "needs " + big(L.difficulty, 1) : ""}</span></div>
-      <div class="lc-bar" title="log scale"><i style="width:${w}%"></i>${[1e-6, 1e-3].map(m => `<em style="left:${(Math.log10(m) + 9) / 9 * 100}%"><small>${m === 1e-6 ? "0.0001%" : "0.1%"}</small></em>`).join("")}<em style="left:100%"><small>block</small></em></div>` : "";
-    // leaderboard
-    const lb = st.leaderboard || [];
-    $("#bestN").textContent = lb.length ? "top " + lb.length : "";
-    $("#bestList").innerHTML = lb.length ? `<ol class="lb">${lb.slice(0, 8).map((s, i) => `<li class="${i === 0 ? "top" : ""}"><span class="lb-r">${i + 1}</span><span class="lb-d num">${big(s.diff, 2)}</span><span class="lb-p">${s.net_diff ? pct(s.diff / s.net_diff) : ""}</span><span class="lb-t t3" title="${esc(absTime(s.t))}">${esc(rel(s.t))}</span></li>`).join("")}</ol>`
-      : `<div class="empty sm">${ic("medal")}<b>No best shares yet</b><span>Each time your miner beats its own best share, it lands here.</span></div>`;
-    // network blocks
+    if ($("#lotGrid")) {
+      if (!net.network_on) {
+        $("#lotGrid").innerHTML = `<div class="v3-empty" style="grid-column:1/-1"><b>Network data is off</b><span>Turn it on in <a href="#/settings">Settings › Privacy</a> for live odds.</span></div>`;
+      } else {
+        $("#lotGrid").innerHTML = `
+          <div><div class="lab">${v3ic("ticket")}Chance today</div><div class="lv a">${has ? oneIn(o.one_in_per_day) : "—"}</div><div class="sub">${has ? `${pct(o.per_day)} per day · ${pct(o.per_year)} per year` : "waiting for data"}</div></div>
+          <div><div class="lab">${v3ic("clock")}Time to block</div><div class="lv">${has ? yrs(o.years_per_block) : "—"}</div><div class="sub">${has ? `on average, at ${fmt(o.hashrate_hs / 1e12, 2)} TH/s` : "—"}</div></div>
+          <div><div class="lab">${v3ic("zap")}Tickets today</div><div class="lv">${words(st.tickets_today)}</div><div class="sub">1 hash = 1 ticket</div></div>
+          <div><div class="lab">${v3ic("box")}Block reward</div><div class="lv">${rw ? (rw.usd ? usd(rw.usd) : btc(rw.total_sat)) : "—"}</div><div class="sub">${rw ? `${btc(rw.subsidy_sat)} + fees${rw.usd ? " · " + usd(rw.price_usd) + "/BTC" : ""}` : "—"}</div></div>`;
+      }
+    }
+
+    const lb = (st.leaderboard || []).slice(0, 3);
+    const bestHTML = lb.length
+      ? lb.map((s, i) => `<div class="bs"><i>${i + 1}</i><b>${big(s.diff, 2)}</b><span class="t" title="${esc(absTime(s.t))}">${esc(dayLabel(s.t))}</span></div>`).join("")
+      : `<div class="v3-empty">No best shares yet</div>`;
+    if ($("#lotBestDesk")) $("#lotBestDesk").innerHTML = bestHTML;
+    if ($("#feedBest")) $("#feedBest").innerHTML = bestHTML;
+    if ($("#feedMiles")) $("#feedMiles").innerHTML = v3MilestonesHTML(best);
+
     const bl = L.blocks || [];
-    $("#blkTip").innerHTML = L.tip_height ? `tip <b class="num">${fmt(L.tip_height)}</b>` : "";
-    $("#blkList").innerHTML = !net.network_on ? `<div class="empty sm">${ic("eye-off")}<b>Network data is off</b><span>Turn it on in Settings › Privacy to see who found each new block.</span></div>`
-      : bl.length ? `<div class="blk">${bl.slice(0, 7).map(b => `<div class="blk-r${b.solo ? " solo" : ""}"><span class="blk-h num">${fmt(b.height)}</span><span class="blk-p">${b.solo ? ic("sparkles", "sm") : ""}${esc(b.pool || "Unknown")}${b.solo ? '<span class="pill accent">solo miner</span>' : ""}</span><span class="blk-x t3 num">${fmt(b.tx_count)} tx</span><span class="blk-t t3" data-rel="${b.time}">${rel(b.time)}</span></div>`).join("")}</div>
-        <p class="fine">Highlighted: blocks found by solo miners like you. It happens a few times a year.</p>` : skList(180);
-    // summary, then badges + streak (OPTIONAL:badges)
-    const sm = (st.summaries || [])[0];
-    $("#sumList").innerHTML = sm ? `<div class="sum">${ic("calendar-clock", "sm t3")}<span><b>${sm.kind === "weekly" ? "Last week" : "Yesterday"}</b> · ${fmt(sm.avg_ths, 2)} TH/s avg · ${fmt(sm.uptime_pct, 1)}% online · best share ${big(sm.best_share, 2)} · ${big(sm.hashes)} tickets${sm.blocks ? ` · <b style="color:var(--accent)">${sm.blocks} block!</b>` : ""}</span></div>` : "";
-    if (!opt("badges")) return;
-    const bd = st.badges || [];
-    $("#streak").innerHTML = st.streak_days ? `<span class="pill accent">${ic("flame", "sm")}${st.streak_days}-day streak</span>` : "";
-    $("#badgeList").innerHTML = bd.map(b => `<div class="bdg${b.earned ? " got" : ""}" title="${esc(b.desc)}"><div class="bdg-ic">${ic(b.icon || "award")}</div><div class="bdg-t"><b>${esc(b.title)}</b><span>${b.earned ? "Earned " + esc(new Date(b.earned * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric" })) : esc(b.hint || b.desc)}</span>${b.earned ? "" : `<div class="bdg-bar"><i style="width:${Math.round((b.progress || 0) * 100)}%"></i></div>`}</div></div>`).join("");
+    const tipStr = L.tip_height ? "tip " + fmt(L.tip_height) : "";
+    if ($("#lotTipDesk")) $("#lotTipDesk").textContent = tipStr;
+    if ($("#feedTip")) $("#feedTip").textContent = tipStr;
+    const renderBlks = (n) => !net.network_on
+      ? `<div class="v3-empty">Network data off</div>`
+      : bl.length
+        ? bl.slice(0, n).map(b => `<div class="nb"><b>${fmt(b.height)}</b><span class="p">${esc(b.pool || "Unknown")}</span><span class="t" data-rel="${b.time}">${rel(b.time)}</span></div>`).join("")
+        : `<div class="v3-empty">Waiting for blocks…</div>`;
+    if ($("#lotBlkDesk")) $("#lotBlkDesk").innerHTML = renderBlks(4);
+    if ($("#feedBlk")) $("#feedBlk").innerHTML = renderBlks(5);
+
+    DASH.updateVitals();
+    if (S.route === "badges") updateBadgesSheet();
   },
 };
 
-/* ---------------- automations card (dashboard) ---------------- */
-const AUTO_ROWS = [["schedule", "calendar-clock", "Work speed schedule"], ["failover", "network", "Backup pool failover"], ["light", "lightbulb", "Light effects"]];
+/* ---------------- automations chips in Controls ---------------- */
+const AUTO_ROWS = [["schedule", "calendar-clock", "Schedule"], ["failover", "network", "Failover"], ["light", "lightbulb", "Light effects"]];
 function autoOn(o, k) { if (!o) return false; if (k === "light") return !!(o.light && ((opt("status_lamp") && o.light.lamp) || o.light.celebrate || (opt("best_flash") && o.light.best_flash))); return !!(o[k] && o[k].on); }
 function autoCard() {
-  const el = $("#autoCard"); if (!el) return;
-  const F = S.feat; if (!F) { el.innerHTML = skList(120); return; }
-  const o = F.opts || {}, a = F.auto || {}, n = AUTO_ROWS.filter(([k]) => autoOn(o, k)).length;
-  const desc = (k) => {
-    if (!autoOn(o, k)) return "Off";
-    if (k === "schedule") return F.schedule_now ? (F.schedule_now.mode ? `Now ${cap(F.schedule_now.mode)}` : "No rule right now") : "On";
-    if (k === "failover") return "On";
-    return [opt("status_lamp") && o.light.lamp && "status lamp", o.light.celebrate && "block flash", opt("best_flash") && o.light.best_flash && "best-share flash"].filter(Boolean).join(" · ");
+  const el = $("#ctlAutos"); if (!el) return;
+  const o = (S.feat && S.feat.opts) || {};
+  const chip = (k, label) => {
+    const on = autoOn(o, k);
+    return `<span class="au${on ? " on" : ""}"><i></i>${label} <b>${on ? "On" : "Off"}</b></span>`;
   };
-  const acts = (a.actions || []).slice(0, 3);
-  el.innerHTML = `<div class="sec-h"><h2>Automations</h2>${isView() ? "" : `<a class="btn ghost sm" href="#/settings?auto">${ic("sliders-horizontal", "sm")}Set up</a>`}</div>
-    <div class="list">${AUTO_ROWS.map(([k, icn, t]) => `<div class="row-kv"><span>${ic(icn, "sm t3")}${t}</span><b class="${autoOn(o, k) ? "" : "t3"}">${desc(k)}</b></div>`).join("")}</div>
-    ${n ? "" : `<p class="fine">All off. ${esc(APP)} never changes your miner on its own until you turn one on.</p>`}
-    ${acts.length ? `<div class="acts-log">${acts.map(x => `<div>${ic(x.ok ? "circle-check" : "circle-alert", "sm")}<span>${esc(x.text)}</span><span class="t3" data-rel="${x.t}">${rel(x.t)}</span></div>`).join("")}</div>` : ""}`;
+  el.innerHTML = `<span class="al">Automations</span>${chip("schedule", "Schedule")}${chip("failover", "Failover")}${chip("light", "Light effects")}`;
 }
 
 /* ---------------- block celebration: falling gold Bitcoins ----------------

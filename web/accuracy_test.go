@@ -37,8 +37,8 @@ func TestModelNotDoubled(t *testing.T) {
 	if !strings.Contains(js, "function minerTitle()") {
 		t.Fatal("header should use minerTitle() so a stored 'Avalon Nano3s Nano3s' name is not shown doubled")
 	}
-	if !strings.Contains(js, `id="minerTitle"`) {
-		t.Fatal("header miner name needs id=minerTitle")
+	if !strings.Contains(js, `id="heroLab"`) {
+		t.Fatal("hero miner label needs id=heroLab")
 	}
 }
 
@@ -119,7 +119,7 @@ func TestShareSheetNotOnDashboard(t *testing.T) {
 	if strings.Contains(js, `id="linkCard"`) || strings.Contains(js, "function linkCard(") {
 		t.Fatal("the dashboard Share link card must be gone")
 	}
-	if !strings.Contains(js, `href="#/share"`) {
+	if !strings.Contains(js, `data-sheet="share"`) && !strings.Contains(js, `href="#/share"`) {
 		t.Fatal("the header share button should open the Share sheet")
 	}
 	if strings.Contains(js, `href="#/settings?remote"`) && !strings.Contains(js, `function openShareSheet()`) {
@@ -210,17 +210,15 @@ func TestMiningViewAndHeroLabel(t *testing.T) {
 	for _, s := range []string{
 		"Live (chip-reported)",
 		`id="secMining"`,
-		`id="kpiRow"`,
-		`id="mineGrid"`,
-		`id="mineRace"`,
-		`id="mineGuessN"`,
-		`id="mineRecap"`,
+		`id="heroChart"`,
+		`id="mineStats"`,
+		`id="mineTime"`,
+		`id="guessN"`,
+		`id="mineToday"`,
 		`id="dashAlert"`,
 		"Guesses this round",
-		"Shares & workers",
+		"Shares &amp; worker",
 		"Last share",
-		"New block ",
-		"like flipping heads ",
 		"Hidden while the miner is offline",
 		"prefers-reduced-motion",
 	} {
@@ -262,8 +260,8 @@ func TestMiningViewAndHeroLabel(t *testing.T) {
 	if !strings.Contains(js, "roundNow(") || !strings.Contains(js, "groupDigits(") {
 		t.Fatal("guess counter must format exact hashes with comma grouping")
 	}
-	if !strings.Contains(js, "from the miner's own counter") || !strings.Contains(js, "partial, HashWatch was offline") ||
-		!strings.Contains(js, "Miner restarted at ") || !strings.Contains(js, "s downtime") {
+	if !strings.Contains(js, "counted by the miner") || !strings.Contains(js, "partial, HashWatch was offline") ||
+		!strings.Contains(js, "restarted at ") || !strings.Contains(js, "s downtime") {
 		t.Fatal("guess counter must show the miner-counter subtitle, the partial label and the restart note")
 	}
 	if strings.Contains(js, "hashesSince(") {
@@ -271,9 +269,6 @@ func TestMiningViewAndHeroLabel(t *testing.T) {
 	}
 	if !strings.Contains(js, "mempool-blocks") && !strings.Contains(js, "mempool_next") {
 		t.Fatal("block race must use mempool next-block data")
-	}
-	if !strings.Contains(js, "share-pulse") || !strings.Contains(js, "New best:") {
-		t.Fatal("Mining must pulse on real accepted shares and celebrate a new best")
 	}
 	for _, gone := range []string{
 		`id="hashAnim"`,
@@ -315,8 +310,8 @@ func TestLotteryOddsFollowLiveHeadlineAndHideWhenOffline(t *testing.T) {
 	if !strings.Contains(js, "const minerOn = !(S.data && S.data.ok === false) && o.hashrate_hs > 0;") {
 		t.Fatal("lottery chance/time must hide when the miner is offline")
 	}
-	if !strings.Contains(js, "one_in_per_day") || !strings.Contains(js, "like flipping heads") {
-		t.Fatal("Mining odds sentence must use the lottery card's one_in_per_day")
+	if !strings.Contains(js, "one_in_per_day") {
+		t.Fatal("Lottery odds must use one_in_per_day")
 	}
 }
 
