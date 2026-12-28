@@ -624,7 +624,20 @@ const recent = (k, secs = 3600) => { const c = Date.now() / 1000 - secs; return 
 
 /* ---------------- shared bits ---------------- */
 const D = () => S.data || {};
+const MODEL_NAMES = [
+  [["avalonnano", "nano3"], "Avalon Nano 3S"],
+  [["avalon nano3s", "nano3s"], "Avalon Nano 3S"],
+  [["avalon nano 3s", "nano3s"], "Avalon Nano 3S"],
+  [["", "nano3s"], "Avalon Nano 3S"],
+];
+function knownModelName(product, model) {
+  const p = String(product || "").trim().toLowerCase(), m = String(model || "").trim().toLowerCase();
+  for (const [[kp, km], name] of MODEL_NAMES) if (p === kp && m === km) return name;
+  return "";
+}
 function modelName(product, model) {
+  const known = knownModelName(product, model);
+  if (known) return known;
   const p = String(product || "").trim(), m = String(model || "").trim();
   if (!p) return m;
   if (!m) return p;
@@ -955,10 +968,9 @@ function fanNowText() {
   return parts.length ? "Currently " + parts.join(" · ") : "—";
 }
 function fanUI() {
-  const panel = $("#fanPanel"); if (!panel) return;
+  const box0 = $("#fanCooler"); if (!box0) return;
   const fan = S.liveFan || {};
-  panel.hidden = !fan.supported || isView();
-  if (panel.hidden) return;
+  if (isView()) { box0.hidden = true; return; }
   const mode = fan.mode === "cooler" ? "cooler" : "auto";
   const pct = clampFanPct(fan.percent || 50);
   const now = $("#fanNow"); if (now) now.textContent = fanNowText();
@@ -1233,7 +1245,7 @@ function v3TempChart(el) {
   const grid = [40, 60, 80].map(t => `<line x1="0" x2="${W - R}" y1="${(Y(t) + top).toFixed(1)}" y2="${(Y(t) + top).toFixed(1)}" stroke="rgba(255,255,255,.05)"/><text x="${W - R + 8}" y="${(Y(t) + top + 4).toFixed(1)}" fill="#8b929c" font-size="${fs}" font-family="Geist">${t}°</text>`).join("");
   const target = tgtOf();
   const ty = Y(Math.min(hi - 2, Math.max(lo + 2, target))) + top;
-  const tgt = `<line x1="0" x2="${W - R}" y1="${ty.toFixed(1)}" y2="${ty.toFixed(1)}" stroke="rgba(240,99,99,.5)" stroke-dasharray="3 4"/><text x="2" y="${(ty - 5).toFixed(1)}" text-anchor="start" fill="rgba(240,120,120,.9)" font-size="${fs}" font-family="Geist">${Math.round(target)}°</text>`;
+  const tgt = `<line x1="0" x2="${W - R}" y1="${ty.toFixed(1)}" y2="${ty.toFixed(1)}" stroke="rgba(240,99,99,.9)" stroke-width="1.5" stroke-dasharray="3 4"/><text x="2" y="${(ty - 5).toFixed(1)}" text-anchor="start" fill="rgba(240,120,120,.9)" font-size="${fs}" font-family="Geist">${Math.round(target)}°</text>`;
   const xl = ["−60m", "−30m", "now"].map((t, i) => `<text x="${(W - R) * i / 2}" y="${H - 3}" fill="#8b929c" font-size="${fs}" text-anchor="${i === 0 ? "start" : i === 2 ? "end" : "middle"}" font-family="Geist">${t}</text>`).join("");
   if (pts.length < 2) {
     el.innerHTML = `<svg viewBox="0 0 ${W} ${H}">${grid}${xl}${tgt}</svg>`;
@@ -1247,7 +1259,7 @@ function v3TempChart(el) {
   const area = `${pm.d} L${W - R},${yb} L0,${yb} Z`;
   const drawn = el.dataset.drawn === "1";
   el.dataset.drawn = "1";
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}"><defs><linearGradient id="tg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f08a3c" stop-opacity=".28"/><stop offset="1" stop-color="#f08a3c" stop-opacity="0"/></linearGradient></defs>${grid}${xl}${tgt}<g transform="translate(0,${top})"><path d="${area}" fill="url(#tg)"/><path d="${pb.d}" fill="none" stroke="#6fb3d9" stroke-width="1.5" stroke-linecap="round"/><path d="${pa.d}" fill="none" stroke="#d4a24a" stroke-width="1.5" stroke-linecap="round"/><path d="${pm.d}" fill="none" stroke="#f08a3c" stroke-width="1.8" stroke-linecap="round" pathLength="1"${drawn ? "" : ' class="draw"'}/></g></svg>`;
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}"><defs><linearGradient id="tg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f08a3c" stop-opacity=".28"/><stop offset="1" stop-color="#f08a3c" stop-opacity="0"/></linearGradient></defs>${grid}${xl}<g transform="translate(0,${top})"><path d="${area}" fill="url(#tg)"/><path d="${pb.d}" fill="none" stroke="#6fb3d9" stroke-width="1.5" stroke-linecap="round"/><path d="${pa.d}" fill="none" stroke="#d4a24a" stroke-width="1.5" stroke-linecap="round"/><path d="${pm.d}" fill="none" stroke="#f08a3c" stroke-width="1.8" stroke-linecap="round" pathLength="1"${drawn ? "" : ' class="draw"'}/></g>${tgt}</svg>`;
 }
 
 function v3BigGuesses(n) {
@@ -1276,17 +1288,7 @@ function buildControlsSheet() {
   return `
     <div id="ctlBanner"></div>
     <div id="ctlCols" class="stack" style="gap:16px">
-      <section class="panel panel-pad" id="fanPanel" hidden>
-        <div class="ctl-head"><h2 style="margin:0;font-size:15px;font-weight:600">Fan speed</h2><span class="t3" id="fanNow">—</span></div>
-        <p class="ctl-desc">Auto lets the miner choose the speed. Cooler locks a fixed speed.</p>
-        <div class="seg full" id="fanSheetSeg"><button data-m="auto">Auto</button><button data-m="cooler">Cooler</button></div>
-        <div id="fanCooler" style="margin-top:12px" hidden>
-          <div class="ctl-field"><div class="lab">Fixed speed <span class="num" id="fanPctVal">50%</span></div>
-            <div class="slider">${ic("fan", "sm")}<input type="range" id="fanPct" min="40" max="100" value="50" aria-label="Fan speed percent"></div></div>
-          <div class="apply-bar"><button class="btn ghost" id="fanBack">Back to Auto</button><span class="grow"></span><button class="btn" id="fanApply">Apply fan</button></div>
-        </div>
-        <div class="status-line" id="fanMsg"></div>
-      </section>
+      <section id="fanPanel" hidden></section>
       <section class="panel panel-pad" id="ledPanel">
         <div class="ctl-head"><h2 style="margin:0;font-size:15px;font-weight:600">Light</h2><span class="t3" id="ledNow">—</span></div>
         <p class="ctl-desc">Colour, brightness and effect of the ring on the front of the miner.</p>
@@ -1531,6 +1533,12 @@ const DASH = {
         <div class="ch"><h2>${v3ic("gear")}Controls</h2><div class="r"><span class="cf hide-phone">${v3ic("lock")}Confirms first</span><button class="lnk hide-phone" data-sheet="raw">All miner fields ${v3ic("chev")}</button>${isView() ? "" : `<button class="lnk only-phone" data-sheet="controls">More ${v3ic("chev")}</button>`}</div></div>
         <div class="crow"><div class="cl"><b>Work speed</b><span id="ctlWsNow">—</span></div><div class="seg full" id="wsSeg"><button data-l="low">Low</button><button data-l="medium">Medium</button><button data-l="high">High</button></div></div>
         <div class="crow" id="ctlFanRow"><div class="cl"><b>Fan</b><span id="ctlFanNow">—</span></div><div class="seg full" id="fanSeg"><button data-m="auto">Auto</button><button data-m="cooler">Cooler</button></div></div>
+        <div id="fanCooler" class="fan-cooler" hidden>
+          <div class="ctl-field"><div class="lab">Fixed speed <span class="num" id="fanPctVal">50%</span></div>
+            <div class="slider">${ic("fan", "sm")}<input type="range" id="fanPct" min="40" max="100" value="50" aria-label="Fan speed percent"></div></div>
+          <div class="apply-bar"><button class="btn ghost" id="fanBack">Back to Auto</button><span class="grow"></span><button class="btn" id="fanApply">Apply fan</button></div>
+        </div>
+        <div class="status-line" id="fanMsg"></div>
         <div class="crow light" id="ctlLightRow"><div class="cl"><b>Light${isView() ? "" : ` <button class="light-btn" data-sheet="controls">Edit ${v3ic("chev")}</button>`}</b><span id="ctlLedNow">—</span></div>
           <div class="led"><div class="lamp" id="ctlLamp" style="--lc:#ff6a00" title="Open light controls"><i></i></div>
             <div class="sw" id="ctlSw">${V3_SWATCHES.map(c => `<button data-c="${c}" style="--c:${c}" aria-label="Light colour ${c}"></button>`).join("")}</div>
@@ -1583,10 +1591,7 @@ const DASH = {
     if (fseg) fseg.onclick = async (e) => {
       const b = e.target.closest("button"); if (!b || !S.can) return;
       const mode = b.dataset.m, cur = ((S.liveFan || {}).mode === "cooler") ? "cooler" : "auto";
-      if (mode === cur) {
-        if (mode === "cooler") location.hash = "#/controls";
-        return;
-      }
+      if (mode === cur) return;
       if (mode === "auto") {
         if (!await confirmDialog("Return the fan to automatic speed?", "The miner will choose the fan speed again.", "Back to Auto")) return;
         return sendFan("auto");
@@ -1715,7 +1720,7 @@ const DASH = {
           const a = [122, 138, 160], b = [224, 160, 84];
           return `rgb(${a.map((x, i) => Math.round(x + (b[i] - x) * f)).join(",")})`;
         };
-        const bars = temps.map((v, i) => `<div class="cb${i === hot ? " hot" : ""}"><div class="cbt">${i === hot ? '<i class="hd"></i>' : ""}<b style="height:${(34 + ((v - bLo) / (bHi - bLo)) * 62).toFixed(1)}%;background:${barCol(v)}"></b></div><span class="cv">${Math.round(v)}</span><span class="ci">${i + 1}</span></div>`).join("");
+        const bars = temps.map((v, i) => `<div class="cb${i === hot ? " hot" : ""}${i === hot && v > tgt ? " over" : ""}"><div class="cbt">${i === hot ? '<i class="hd"></i>' : ""}<b style="height:${(34 + ((v - bLo) / (bHi - bLo)) * 62).toFixed(1)}%;background:${barCol(v)}"></b></div><span class="cv">${Math.round(v)}</span><span class="ci">${i + 1}</span></div>`).join("");
         cw.innerHTML = `<div class="chead"><span>Chips</span><span>hottest · chip ${hot + 1}</span></div><div class="cbars" style="grid-template-columns:repeat(${temps.length},minmax(0,1fr))">${bars}</div><div class="csum"><span>Min <b>${Math.round(cmin)}°</b></span><span>Avg <b>${cavg.toFixed(1)}°</b></span><span>Max <b>${Math.round(cmax)}°</b></span><span>Spread <b>${Math.round(cmax - cmin)}°</b></span></div>`;
       }
     }
@@ -1750,7 +1755,7 @@ const DASH = {
         const aliveP = (p.status || "").toLowerCase() === "alive";
         const stTxt = isAct ? "Active" : aliveP ? "Standby" : (p.status || "Down");
         const stCls = isAct ? "amber" : aliveP ? "" : "bad";
-        const url = hostOf(p.stratum_url || p.url || "—");
+        const url = hostOf(p.stratum_url || p.url || "—").replace(/^stratum\+(tcp|ssl):\/\//i, "");
         const wk = workerLabel(p.user, i + 1);
         const rejStl = isNum(p.rejected) || isNum(p.stale) ? `${fmt(p.rejected || 0)} · ${fmt(p.stale || 0)}` : "— · —";
         return `<div class="pool ${isAct ? "act" : ""}"><span class="pn">${i + 1}</span><div class="pu"><div class="url mono">${esc(url)}</div><div class="wk">${esc(wk)}</div></div><span class="c">${isNum(p.accepted) ? fmt(p.accepted) : "—"}</span><span class="c rej">${rejStl}</span>${v3pill(stTxt, stCls)}</div>`;
@@ -1782,8 +1787,9 @@ const DASH = {
 
     const fanRow = $("#ctlFanRow");
     if (fanRow) {
-      const sup = !(S.liveFan && S.liveFan.supported === false);
-      fanRow.hidden = !sup;
+      fanRow.hidden = isView();
+      const coolerBox = $("#fanCooler");
+      if (coolerBox && fanRow.hidden) coolerBox.hidden = true;
       const mode = (S.liveFan && S.liveFan.mode === "cooler") ? "cooler" : "auto";
       const rpmTxt = isNum(fn.rpm) ? fmt(fn.rpm, 0) + " RPM · " : "";
       if ($("#ctlFanNow")) $("#ctlFanNow").textContent = rpmTxt + (mode === "cooler" ? "Cooler" : "Auto");
@@ -1810,7 +1816,7 @@ const DASH = {
     const lastDrop = nf.length ? nf[nf.length - 1].unix : 0;
     const dropTxt = lastDrop ? `${absTime(lastDrop)} · ${rel(lastDrop)}` : "None";
     if ($("#ctlDev")) {
-      $("#ctlDev").innerHTML = `<span>${esc(mdlFull)}</span><span class="mono fwx">${esc(id.firmware || "—")}</span><span class="drx">Drops <b>${esc(dropTxt)}</b></span>`;
+      $("#ctlDev").innerHTML = `<span class="dm-l">${esc(mdlFull)}</span><span class="mono fwx">${esc(id.firmware || "—")}</span><span class="drx">Drops <b>${esc(dropTxt)}</b></span>`;
     }
     if ($("#devIp")) $("#devIp").textContent = (S.miner && S.miner.host) || d.miner_host || "—";
     if ($("#devKv")) {

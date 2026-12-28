@@ -2163,3 +2163,35 @@ body[data-d="windows"] .dialog p {
 
 .app[data-d="windows"] .lotto > .meter { padding: 6px 16px; }
 .app[data-d="windows"] .lotto > .lgrid, .app[data-d="windows"] .lotto > .lsub { margin-top: 8px; }
+
+/* ===== v3.1 review fixes (Designer, PR #1) ===== */
+/* 1. hero delta pill: no inherited negative tracking, tabular digits */
+.hv .delta, .delta{letter-spacing:0;font-variant-numeric:tabular-nums}
+/* 2. cooler slider lives under the Fan row on the Controls tile */
+.fan-cooler{margin-top:2px}
+.fan-cooler[hidden],.ctl > .status-line:not(.on){display:none}
+.fan-cooler .ctl-field{padding:8px 0 0;border-top:0}
+.fan-cooler .ctl-field .lab{margin-bottom:8px}
+.fan-cooler .apply-bar{margin-top:10px}
+/* 3. Controls footer: ellipsize the left part, never the drops date; keep clear of the tile edge */
+.devmini{gap:8px}
+.devmini .dm-l{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.devmini .fwx{flex:none}
+.devmini .drx{flex:none;margin-left:auto;white-space:nowrap}
+.app:not([data-d="iphone"]) .autos .au{flex:0 1 auto;min-width:0}
+/* 5. iPhone stats line: .only-phone is flex, which drops the spaces around <b>; lay it out inline */
+.app[data-d="iphone"] .hero .sub.only-phone{display:block!important}
+/* 6. hottest chip above target: red wins over the amber hottest styling */
+.cb.hot.over .cv{color:#e5484d}
+.cb.hot.over .cbt b{box-shadow:0 0 0 1px rgba(229,72,77,.55)}
+.cb.hot.over .cbt .hd{background:#e5484d}
+/* 7. iPhone automation chips: one row */
+.app[data-d="iphone"] .autos{flex-wrap:nowrap}
+.app[data-d="iphone"] .autos .al{display:none}
+.app[data-d="iphone"] .autos .au{padding:0 8px}
+/* 8. iPhone Mining milestones: full width like Best shares */
+.app[data-d="iphone"] .today #mineMiles{width:100%}
+.app[data-d="iphone"] .today .miles{display:flex;width:100%}
+.app[data-d="iphone"] .today .miles span{flex:1;justify-content:center}
+/* keep the iPhone full page within the 3408px limit after the Fan row returned */
+.app[data-d="iphone"] .main{gap:5px}
