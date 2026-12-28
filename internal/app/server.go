@@ -315,6 +315,60 @@ func displayMinerName(m Miner, snap *model.Snapshot) string {
 	return "Miner"
 }
 
+
+type fleetMiner struct {
+	ID     string   `json:"id"`
+	Online bool     `json:"online"`
+	THs    *float64 `json:"ths,omitempty"`
+	Watts  *float64 `json:"watts,omitempty"`
+}
+
+type fleetSummary struct {
+	Miners   []fleetMiner `json:"miners"`
+	TotalTHs *float64     `json:"total_ths,omitempty"`
+	TotalW   *float64     `json:"total_w,omitempty"`
+	Online   int          `json:"online"`
+	Total    int          `json:"total"`
+}
+
+func (s *Server) fleetSummary() fleetSummary {
+	out := fleetSummary{
+		Miners: make([]fleetMiner, 0, len(s.Cfg.Miners)),
+		Total:  len(s.Cfg.Miners),
+	}
+	var sumTHs, sumW float64
+	var hasTHs, hasW bool
+	for _, m := range s.Cfg.Miners {
+		fm := fleetMiner{ID: m.ID}
+		if s.Poll != nil {
+			if snap := s.Poll.Latest(m.ID); snap != nil && snap.OK {
+				fm.Online = true
+				out.Online++
+				if ths := snap.Hashrate.LiveTHs(); ths != nil {
+					v := *ths
+					fm.THs = &v
+					sumTHs += v
+					hasTHs = true
+				}
+				if snap.Power.Watts != nil {
+					v := *snap.Power.Watts
+					fm.Watts = &v
+					sumW += v
+					hasW = true
+				}
+			}
+		}
+		out.Miners = append(out.Miners, fm)
+	}
+	if hasTHs {
+		out.TotalTHs = &sumTHs
+	}
+	if hasW {
+		out.TotalW = &sumW
+	}
+	return out
+}
+
 func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 	role := s.role(r)
 	ok := role != ""
@@ -352,6 +406,7 @@ func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 		}
 		out["miners"] = ms
 		out["setup_needed"] = len(ms) == 0
+		out["fleet"] = s.fleetSummary()
 		var lan []string
 		if !s.Locked && s.LANOK {
 			for _, a := range LANAddrs() {
@@ -395,6 +450,7 @@ func (s *Server) live(w http.ResponseWriter, r *http.Request) {
 		out["remote"] = s.remoteBrief()
 	}
 	out["fan"] = s.fanView(id, v.Latest)
+	out["fleet"] = s.fleetSummary()
 	mineSince := since
 	if mineSince > 0 {
 		mineSince -= 120 // last-share times can precede the poll timestamp
