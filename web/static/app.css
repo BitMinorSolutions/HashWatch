@@ -2195,3 +2195,14 @@ body[data-d="windows"] .dialog p {
 .app[data-d="iphone"] .today .miles span{flex:1;justify-content:center}
 /* keep the iPhone full page within the 3408px limit after the Fan row returned */
 .app[data-d="iphone"] .main{gap:5px}
+
+/* ===== v3.1 final polish (Designer re-review of 39ba3b7) ===== */
+/* 1. read-only Fan row when the miner does not support fan control */
+#ctlFanRow.fan-ro #fanSeg{opacity:.4;pointer-events:none}
+#ctlFanRow.fan-ro #fanSeg button:hover{color:var(--t2)}
+#ctlFanRow.fan-ro #fanSeg button.on:hover{color:var(--t1)}
+#ctlFanRow.fan-ro #ctlFanNow{color:var(--t2)}
+/* 3. automation chip status dots: full dot visible */
+.autos .au{padding-left:10px}
+.autos .au i{flex:none}
+.app[data-d="iphone"] .autos .au{padding-left:10px}

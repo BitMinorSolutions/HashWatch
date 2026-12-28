@@ -970,7 +970,7 @@ function fanNowText() {
 function fanUI() {
   const box0 = $("#fanCooler"); if (!box0) return;
   const fan = S.liveFan || {};
-  if (isView()) { box0.hidden = true; return; }
+  if (isView() || !fan.supported) { box0.hidden = true; return; }
   const mode = fan.mode === "cooler" ? "cooler" : "auto";
   const pct = clampFanPct(fan.percent || 50);
   const now = $("#fanNow"); if (now) now.textContent = fanNowText();
@@ -994,7 +994,7 @@ async function sendFan(mode, percent) {
 function wireFan() {
   const seg = $("#fanSeg"); if (!seg) return;
   seg.onclick = async (e) => {
-    const b = e.target.closest("button"); if (!b || !S.can) return;
+    const b = e.target.closest("button"); if (!b || !S.can || !(S.liveFan && S.liveFan.supported)) return;
     const mode = b.dataset.m, cur = ((S.liveFan || {}).mode === "cooler") ? "cooler" : "auto";
     if (mode === cur) return;
     if (mode === "auto") {
@@ -1320,7 +1320,7 @@ function wireControlsSheet() {
   if (fseg) {
     seg(fseg);
     fseg.onclick = async (e) => {
-      const b = e.target.closest("button"); if (!b || !S.can) return;
+      const b = e.target.closest("button"); if (!b || !S.can || !(S.liveFan && S.liveFan.supported)) return;
       const mode = b.dataset.m, cur = ((S.liveFan || {}).mode === "cooler") ? "cooler" : "auto";
       if (mode === cur) return;
       if (mode === "auto") {
@@ -1589,7 +1589,7 @@ const DASH = {
     };
     const fseg = $("#fanSeg");
     if (fseg) fseg.onclick = async (e) => {
-      const b = e.target.closest("button"); if (!b || !S.can) return;
+      const b = e.target.closest("button"); if (!b || !S.can || !(S.liveFan && S.liveFan.supported)) return;
       const mode = b.dataset.m, cur = ((S.liveFan || {}).mode === "cooler") ? "cooler" : "auto";
       if (mode === cur) return;
       if (mode === "auto") {
@@ -1788,12 +1788,25 @@ const DASH = {
     const fanRow = $("#ctlFanRow");
     if (fanRow) {
       fanRow.hidden = isView();
+      // Fan control not supported by this miner: keep the row, but read-only.
+      const fanUnsupported = !(S.liveFan && S.liveFan.supported);
+      fanRow.classList.toggle("fan-ro", fanUnsupported);
       const coolerBox = $("#fanCooler");
-      if (coolerBox && fanRow.hidden) coolerBox.hidden = true;
+      if (coolerBox && (fanRow.hidden || fanUnsupported)) coolerBox.hidden = true;
       const mode = (S.liveFan && S.liveFan.mode === "cooler") ? "cooler" : "auto";
       const rpmTxt = isNum(fn.rpm) ? fmt(fn.rpm, 0) + " RPM · " : "";
-      if ($("#ctlFanNow")) $("#ctlFanNow").textContent = rpmTxt + (mode === "cooler" ? "Cooler" : "Auto");
-      $$("#fanSeg button").forEach(b => { b.classList.toggle("on", b.dataset.m === mode); b.disabled = !S.can || isView(); });
+      const fanNow = $("#ctlFanNow");
+      if (fanNow) fanNow.textContent = fanUnsupported ? rpmTxt + "Not supported" : rpmTxt + (mode === "cooler" ? "Cooler" : "Auto");
+      const fanSeg = $("#fanSeg");
+      if (fanSeg) {
+        if (fanUnsupported) fanSeg.setAttribute("aria-disabled", "true"); else fanSeg.removeAttribute("aria-disabled");
+      }
+      $$("#fanSeg button").forEach(b => {
+        b.classList.toggle("on", b.dataset.m === mode);
+        b.disabled = fanUnsupported || !S.can || isView();
+        if (fanUnsupported) { b.tabIndex = -1; b.setAttribute("aria-disabled", "true"); }
+        else { b.removeAttribute("tabindex"); b.removeAttribute("aria-disabled"); }
+      });
     }
 
     const modeName = c.led_mode ? (MODE[c.led_mode] || cap(c.led_mode)) : "—";
