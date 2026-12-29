@@ -51,7 +51,23 @@ func (s *Server) requireMinerPassword(w http.ResponseWriter, r *http.Request, pw
 // equivalent of the admin password re-check on every miner write).
 func (s *Server) requireUserPassword(w http.ResponseWriter, r *http.Request, pw string) bool {
 	u, ok := s.currentUser(r)
-	if !ok || !u.checkPassword(pw) {
+	if !ok {
+		writeJSON(w, 403, map[string]string{"error": "That isn't your password."})
+		return false
+	}
+	// Wrong re-checks count toward the same per-address lockout as sign-in,
+	// so a stolen session can't be used to guess the password.
+	ip := clientIP(r)
+	if wait := s.blocked(ip, false); wait > 0 {
+		tooMany(w, wait)
+		return false
+	}
+	if !u.checkPassword(pw) {
+		s.fail(ip, false)
+		if wait := s.blocked(ip, false); wait > 0 {
+			tooMany(w, wait)
+			return false
+		}
 		writeJSON(w, 403, map[string]string{"error": "That isn't your password."})
 		return false
 	}

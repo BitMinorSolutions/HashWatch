@@ -23,6 +23,9 @@ type Alert struct {
 	Title     string `json:"title"`
 	Body      string `json:"body"`
 	URL       string `json:"url,omitempty"`
+	// By is who made a change that was logged here: a user account's name, or
+	// "Owner". Empty for alerts HashWatch raised by itself.
+	By string `json:"by,omitempty"`
 }
 
 type AlertKind struct {

@@ -5,10 +5,14 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
+	"net"
 	"net/http"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
+
+	"github.com/hashwatch/hashwatch/internal/model"
 )
 
 // UserAccount is a person the owner lets in with their own sign-in (V0.10
@@ -24,6 +28,59 @@ type UserAccount struct {
 	Disabled bool     `json:"disabled,omitempty"`
 	Miners   []string `json:"miners,omitempty"`
 	Created  int64    `json:"created,omitempty"`
+}
+
+// OwnerLabel is how the owner is named in the alert history (Alert.By).
+// A user account can't take this name, so a user's entry can't pass as the owner's.
+const OwnerLabel = "Owner"
+
+// hideMinerAddr removes a miner's address from an /api/live reply: the
+// miner_host field, and the address inside connection errors ("dial tcp
+// 192.168.1.167:4028: ...") in query_errors and last_err. Used when a user
+// account looks at a miner that isn't assigned to it.
+func hideMinerAddr(out map[string]any, id string, cfg *Config) {
+	var addrs []string
+	if m, ok := cfg.minerByID(id); ok && m.Host != "" {
+		addrs = append(addrs, net.JoinHostPort(m.Host, strconv.Itoa(m.Port)), m.Host)
+	}
+	scrub := func(s string) string {
+		for _, a := range addrs {
+			s = strings.ReplaceAll(s, a, "the miner")
+		}
+		return s
+	}
+	switch d := out["data"].(type) {
+	case *model.Snapshot:
+		if d != nil {
+			c := *d
+			if c.MinerHost != "" {
+				addrs = append(addrs, c.MinerHost)
+			}
+			c.MinerHost = ""
+			if c.QueryErrors != nil {
+				c.QueryErrors = append([]string(nil), c.QueryErrors...)
+				for i := range c.QueryErrors {
+					c.QueryErrors[i] = scrub(c.QueryErrors[i])
+				}
+			}
+			out["data"] = &c
+		}
+	case map[string]any: // payout scrubbing already turned it into plain JSON
+		if h, _ := d["miner_host"].(string); h != "" {
+			addrs = append(addrs, h)
+		}
+		d["miner_host"] = ""
+		if qe, ok := d["query_errors"].([]any); ok {
+			for i, e := range qe {
+				if s, ok := e.(string); ok {
+					qe[i] = scrub(s)
+				}
+			}
+		}
+	}
+	if e, ok := out["last_err"].(string); ok {
+		out["last_err"] = scrub(e)
+	}
 }
 
 // ErrUserScope is the answer to a user account asking for an owner-only thing.
@@ -171,7 +228,7 @@ func (s *Server) auditUser(r *http.Request, minerID, what string) {
 		var snap = s.Poll.Latest(minerID)
 		name = displayMinerName(m, snap)
 	}
-	s.Alerts.Log(Alert{Kind: "user", Level: "info", Miner: minerID, MinerName: name,
+	s.Alerts.Log(Alert{Kind: "user", Level: "info", Miner: minerID, MinerName: name, By: u.Name,
 		Title: u.Name + " " + what, Body: u.Name + " " + what + " on " + name + "."})
 }
 
@@ -265,6 +322,10 @@ func (s *Server) userAdd(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimSpace(b.Name)
 	if !userNameRe.MatchString(name) {
 		writeJSON(w, 400, map[string]string{"error": "Use 1–32 letters, numbers, spaces, dots, dashes or underscores for the username."})
+		return
+	}
+	if strings.EqualFold(name, OwnerLabel) {
+		writeJSON(w, 400, map[string]string{"error": "\"Owner\" is reserved for you. Pick another username."})
 		return
 	}
 	if _, dup := s.Cfg.userByName(name); dup {
@@ -369,7 +430,17 @@ func (s *Server) mePassword(w http.ResponseWriter, r *http.Request) {
 	}
 	var b struct{ Current, New string }
 	json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&b)
+	ip := clientIP(r)
+	if wait := s.blocked(ip, false); wait > 0 {
+		tooMany(w, wait)
+		return
+	}
 	if !u.checkPassword(b.Current) {
+		s.fail(ip, false)
+		if wait := s.blocked(ip, false); wait > 0 {
+			tooMany(w, wait)
+			return
+		}
 		writeJSON(w, 403, map[string]string{"error": "Current password is incorrect."})
 		return
 	}

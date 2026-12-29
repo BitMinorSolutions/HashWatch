@@ -487,6 +487,12 @@ func (s *Server) live(w http.ResponseWriter, r *http.Request) {
 	hold := r.URL.Query().Get("hold") == "1"
 	if hold {
 		s.waitLive(r.Context(), id, since, netSince, alertSince)
+		// The session may have been signed out, or its account turned off,
+		// deleted or reset, while this request was held (up to 25 s).
+		if !s.authed(r) {
+			writeJSON(w, 401, map[string]string{"error": "auth"})
+			return
+		}
 	}
 	v, ok := s.Poll.Live(id, since)
 	if !ok {
@@ -529,6 +535,11 @@ func (s *Server) live(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.role(r) != RoleAdmin {
 		scrubLivePayouts(out, v.Latest)
+	}
+	if s.role(r) == RoleUser {
+		if u, ok := s.currentUser(r); !ok || !u.owns(id) {
+			hideMinerAddr(out, id, s.Cfg)
+		}
 	}
 	writeJSON(w, 200, out)
 }
