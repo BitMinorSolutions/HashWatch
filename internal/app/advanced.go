@@ -96,9 +96,9 @@ func (s *Server) requireAdvanced(w http.ResponseWriter, r *http.Request, id stri
 }
 
 // auditOK logs a user account's successful miner command (owner commands aren't logged).
-func (s *Server) auditOK(r *http.Request, minerID string, res cgminer.Result, err error, what string) {
+func (s *Server) auditOK(r *http.Request, minerID string, res cgminer.Result, err error, what, action string) {
 	if err == nil && res.OK && s.role(r) == RoleUser {
-		s.auditUser(r, minerID, what)
+		s.auditUser(r, minerID, what, action)
 	}
 }
 
@@ -134,7 +134,7 @@ func (s *Server) ctlPool(w http.ResponseWriter, r *http.Request) {
 	res, snap, err := s.Poll.Control(b.Miner, func(c source.Controller) (cgminer.Result, error) {
 		return c.SetPool(b.WebUser, b.WebPass, b.Pool, b.URL, b.Worker, b.WorkerPass)
 	}, nil)
-	s.auditOK(r, b.Miner, res, err, "saved pool "+strconv.Itoa(b.Pool+1))
+	s.auditOK(r, b.Miner, res, err, "Changed pool "+strconv.Itoa(b.Pool+1), "pool")
 	s.ctlReply(w, r, res, snap, err)
 }
 
@@ -154,6 +154,6 @@ func (s *Server) ctlReboot(w http.ResponseWriter, r *http.Request) {
 	res, err := s.Poll.Command(b.Miner, func(c source.Controller) (cgminer.Result, error) {
 		return c.Reboot()
 	})
-	s.auditOK(r, b.Miner, res, err, "rebooted the miner")
+	s.auditOK(r, b.Miner, res, err, "Rebooted the miner", "power")
 	s.ctlReply(w, r, res, s.Poll.Latest(b.Miner), err)
 }

@@ -114,7 +114,7 @@ func TestAuditByField(t *testing.T) {
 			if a.By != "Grumpy" {
 				t.Errorf("by = %q, want Grumpy", a.By)
 			}
-			if a.Title != "Set the fan to auto" || a.Body != "Set the fan to auto on "+a.MinerName+"." {
+			if a.Title != "Set the fan to Auto" || a.Body != "Set the fan to Auto on "+a.MinerName+"." {
 				t.Errorf("audit text = %q / %q", a.Title, a.Body)
 			}
 		}

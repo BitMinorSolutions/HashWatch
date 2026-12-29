@@ -777,7 +777,7 @@ func (s *Server) ctlWorkmode(w http.ResponseWriter, r *http.Request) {
 		}
 		return res, err
 	}, nil)
-	s.auditOK(r, b.Miner, res, err, "set the work speed to "+strings.ToLower(b.Mode))
+	s.auditOK(r, b.Miner, res, err, workModeTitle(lvl), "auto")
 	s.ctlReply(w, r, res, snap, err)
 }
 
@@ -822,7 +822,7 @@ func (s *Server) ctlLED(w http.ResponseWriter, r *http.Request) {
 			s.Auto.LightChanged(b.Miner)
 		}
 	}
-	s.auditOK(r, b.Miner, res, err, "changed the light")
+	s.auditOK(r, b.Miner, res, err, lightTitle(eff, b.Brightness), "light")
 	s.ctlReply(w, r, res, snap, err)
 }
 
@@ -876,7 +876,11 @@ func (s *Server) ctlFan(w http.ResponseWriter, r *http.Request) {
 	if err == nil && res.OK && mode == "cooler" {
 		s.Fan.ClearPending(b.Miner)
 	}
-	s.auditOK(r, b.Miner, res, err, "set the fan to "+mode)
+	fanTitle := "Set the fan to " + capital(mode)
+	if mode == "cooler" {
+		fanTitle += " · " + strconv.Itoa(speed) + "%"
+	}
+	s.auditOK(r, b.Miner, res, err, fanTitle, "fan")
 	s.ctlReply(w, r, res, snap, err)
 }
 

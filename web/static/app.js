@@ -1139,7 +1139,7 @@ function confirmDialog(title, html, okLabel, auth) {
 function confirmPasswordDialog(title, html, okLabel, auth) {
   return new Promise((resolve) => {
     const previous = document.activeElement;
-    const sc = document.createElement("div"); sc.className = "scrim";
+    const sc = document.createElement("div"); sc.className = "scrim scrim-dlg-v31";
     const d = document.createElement("div"); d.className = "dialog dlg-v31"; d.setAttribute("role", "alertdialog"); d.setAttribute("aria-modal", "true");
     d.setAttribute("aria-labelledby", "cdT"); d.setAttribute("aria-describedby", "cdB");
     const label = isUser() ? "Your password" : "Admin password";
@@ -2261,6 +2261,18 @@ function dayLabel(t) {
   return d.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
 }
 // User actions: the title without the acting user's name, the miner next to it, and a chip from `by`.
+// Older user entries have no action, so the title decides their icon.
+function alertIcon(a) {
+  if (a.kind !== "user") return KIND_ICON[a.kind] || "bell";
+  const icons = { auto: "sliders-horizontal", light: "lightbulb", power: "power", pool: "network", fan: "fan" };
+  if (a.action && icons[a.action]) return icons[a.action];
+  const t = alertTitle(a).toLowerCase();
+  if (t.includes("changed the light") || t.includes("turned off the light")) return icons.light;
+  if (t.includes("rebooted")) return icons.power;
+  if (/^(saved|changed) pool/.test(t)) return icons.pool;
+  if (t.includes("fan")) return icons.fan;
+  return icons.auto;
+}
 function alertTitle(a) {
   let t = String(a.title || "");
   if (!a.by) return t;
@@ -2299,7 +2311,7 @@ VIEWS.alerts = {
     if (!S.alerts.length) { el.innerHTML = `<div class="empty">${ic("bell")}<b>No alerts yet</b><span>Block finds, offline miners, hashrate drops, heat and pool problems show up here, and as a notification on this computer.</span></div>`; return; }
     let last = "";
     el.innerHTML = S.alerts.map(a => { const [, c] = TONE[a.level] || TONE.info, dl = dayLabel(a.t), h = dl !== last ? `<div class="al-day">${esc(dl)}</div>` : ""; last = dl;
-      return h + `<div class="al-row ${a.kind === "block" ? "is-block" : ""}"><div class="al-ic t-${c}">${ic(KIND_ICON[a.kind] || "bell", "sm")}</div>
+      return h + `<div class="al-row ${a.kind === "block" ? "is-block" : ""}"><div class="al-ic t-${c}">${ic(alertIcon(a), "sm")}</div>
         <div class="al-txt">${alertText(a)}${a.url ? `<span class="mono al-url">${esc(a.url)}</span>` : ""}</div>
         <div class="al-t"><span data-rel="${a.t}">${rel(a.t)}</span><small>${esc(new Date(a.t * 1000).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }))}</small></div></div>`; }).join("");
   },
@@ -2976,10 +2988,9 @@ function usersUI() {
     <form class="us-form" id="uaF" autocomplete="off"><div class="us-grid">
     <div><label class="f" for="uaN">Username</label><input class="input${ae && ae.field === "name" ? " bad" : ""}" id="uaN" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="e.g. maria" value="${esc(US.addName)}">
     ${ae && ae.field === "name" ? `<div class="fld-msg">${ic("circle-alert")}${esc(ae.msg)}</div>` : `<div class="fld-msg hint">1–32 letters, numbers, spaces, dots, dashes or underscores.</div>`}</div>
-    <div><label class="f" for="uaP">Password</label><div class="pw-wrap"><input class="input${ae && ae.field === "pw" ? " bad" : ""}" id="uaP" aria-describedby="uaPH" type="password" autocomplete="new-password" placeholder="10+ chars">
+    <div><label class="f" for="uaP">Password</label><div class="pw-wrap"><input class="input${ae && ae.field === "pw" ? " bad" : ""}" id="uaP" aria-describedby="uaPH" type="password" autocomplete="new-password">
     <button type="button" class="eye" aria-label="Show password">${ic("eye")}</button></div>
-    <div class="fld-msg hint" id="uaPH">At least 10 characters</div>
-    ${ae && ae.field === "pw" ? `<div class="fld-msg" role="alert">${ic("circle-alert")}${esc(ae.msg)}</div>` : `<div class="fld-msg hint">Must be different from the admin and view-only passwords.</div>`}</div></div>
+    ${ae && ae.field === "pw" ? `<div class="fld-msg" id="uaPH" role="alert">${ic("circle-alert")}${esc(ae.msg)}</div>` : `<div class="fld-msg hint" id="uaPH">At least 10 characters</div><div class="fld-msg hint">Must be different from the admin and view-only passwords.</div>`}</div></div>
     ${ae && ae.field === "form" ? `<div class="form-err" role="alert">${ic("circle-alert")}<span>${esc(ae.msg)}</span></div>` : ""}
     <span class="lbl">Can control <span class="opt">· optional. Without a tick they can watch every miner but change nothing.</span></span><div class="us-picks">${picks(US.addMiners, "data-nm")}</div>
     <div class="us-foot"><button type="button" class="btn ghost" id="uaCancel">Cancel</button><button class="btn accent">${ic("plus", "sm")}Add user</button></div></form></details>`;
@@ -3013,7 +3024,7 @@ function usersUI() {
       if (!phone) { US.open = US.open === id ? null : id; usersUI(); return; }
       if (US.menu === id) { closeMenu(); return; }
       closeMenu(); US.menu = id; row.classList.add("menu");
-      document.body.insertAdjacentHTML("beforeend", `<div class="scrim on" id="menuScrim" style="z-index:65"></div><div class="us-menu" role="menu" id="usMenu"><div class="mh"><span class="av">${esc(initials(u.name))}</span><b style="color:var(--t1)">${esc(u.name)}</b></div>
+      document.body.insertAdjacentHTML("beforeend", `<div class="scrim on" id="menuScrim" style="z-index:65"></div><div class="us-menu" role="menu" id="usMenu"><div class="mh"><span class="av lg">${esc(initials(u.name))}</span><div class="am-t"><b>${esc(u.name)}</b><span>User · ${(u.miners || []).length ? "controls " + esc(u.miners.map(nameOf).join(", ")) : "watch only"}</span></div></div>
         <button role="menuitem" data-a="edit">${ic("sliders-horizontal")}Edit miners</button>
         <button role="menuitem" data-a="pw">${ic("key-round")}Reset password</button>
         <button role="menuitem" data-a="toggle">${ic(u.disabled ? "circle-check" : "lock")}${u.disabled ? "Turn on" : "Turn off"}</button>
@@ -3093,7 +3104,7 @@ function userPwDialog(u) {
   $("#rpF", d).onsubmit = async (e) => { e.preventDefault();
     const pw = $("#rp", d).value;
     try { S.users = (await api("/api/users/" + encodeURIComponent(u.id), { method: "POST", body: { password: pw } })).users; done(); toast("Password reset for " + u.name); usersUI(); }
-    catch (er) { $("#rp", d).classList.add("bad"); const m = $("#rpM", d); m.hidden = false; m.className = "fld-msg"; m.innerHTML = `${ic("circle-alert")}${esc(er.message)}`; }
+    catch (er) { $("#rp", d).classList.add("bad"); $("#rpH", d).hidden = true; $("#rp", d).setAttribute("aria-describedby", "rpM"); const m = $("#rpM", d); m.hidden = false; m.className = "fld-msg"; m.innerHTML = `${ic("circle-alert")}${esc(er.message)}`; }
   };
 }
 /* ---------------- settings: a user account's own page ---------------- */
@@ -3122,9 +3133,11 @@ function userSettingsWire() {
     const cur = $("#mpC"), nw = $("#mpN"), err = $("#mpE");
     [cur, nw].forEach(i => i.classList.remove("bad"));
     err.hidden = true; err.textContent = "";
+    $("#mpH").hidden = false; nw.setAttribute("aria-describedby", "mpH");
     const fail = (text) => {
       const i = text === "Current password is incorrect." || text === "Enter your current password." ? cur : nw;
       i.classList.add("bad"); err.hidden = false;
+      if (i === nw) { $("#mpH").hidden = true; nw.setAttribute("aria-describedby", "mpE"); }
       err.innerHTML = ic("circle-alert") + esc(text);
       if (i === cur) cur.after(err); else $("#mpH").after(err);
     };

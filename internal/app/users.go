@@ -215,7 +215,7 @@ func (s *Server) revokeUser(id string) int {
 
 // auditUser records a user's miner command in the alert history (no phone or
 // desktop notification). Never include pool URLs, workers or passwords.
-func (s *Server) auditUser(r *http.Request, minerID, what string) {
+func (s *Server) auditUser(r *http.Request, minerID, what, action string) {
 	if s.Alerts == nil {
 		return
 	}
@@ -235,7 +235,7 @@ func (s *Server) auditUser(r *http.Request, minerID, what string) {
 	}
 	// The acting user is carried only in By; the UI shows it as a separate chip.
 	s.Alerts.Log(Alert{Kind: "user", Level: "info", Miner: minerID, MinerName: name, By: u.Name,
-		Title: title, Body: title + " on " + name + "."})
+		Title: title, Body: title + " on " + name + ".", Action: action})
 }
 
 // ---------------- owner: manage accounts ----------------

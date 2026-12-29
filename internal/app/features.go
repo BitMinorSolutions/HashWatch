@@ -240,9 +240,11 @@ func (s *Server) featuresSet(w http.ResponseWriter, r *http.Request) {
 	if minerOpts && !s.requireMinerPassword(w, r, b.Password) {
 		return
 	}
+	var audit []auditEntry
 	if minerOpts {
 		snap := s.Poll.Latest(b.Miner)
 		s.Cfg.updateMiner(b.Miner, func(m *Miner) {
+			before := m.Opts
 			if b.Schedule != nil {
 				m.Opts.Schedule = *b.Schedule
 			}
@@ -273,6 +275,20 @@ func (s *Server) featuresSet(w http.ResponseWriter, r *http.Request) {
 					m.Opts.Light.Base = &LightState{Mode: mode, Color: c.LEDHex, Bright: br}
 				}
 			}
+			c := automationChange{schedule: b.Schedule, failover: b.Failover}
+			if l := b.Light; l != nil {
+				c.light = map[string]bool{}
+				if l.Celebrate != nil {
+					c.light["celebrate"] = true
+				}
+				if l.Lamp != nil {
+					c.light["lamp"] = true
+				}
+				if l.BestFlash != nil {
+					c.light["best"] = true
+				}
+			}
+			audit = automationAudit(before, m.Opts, c)
 		})
 		if b.Schedule != nil && s.Auto != nil {
 			s.Auto.ResetSchedule(b.Miner)
@@ -288,7 +304,12 @@ func (s *Server) featuresSet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if minerOpts && s.role(r) == RoleUser {
-		s.auditUser(r, b.Miner, "changed automations")
+		if len(audit) == 0 {
+			audit = append(audit, auditEntry{"Saved automations", "auto"})
+		}
+		for _, e := range audit {
+			s.auditUser(r, b.Miner, e.title, e.action)
+		}
 	}
 	s.featuresGet(w, withMiner(r, b.Miner))
 }
