@@ -151,6 +151,7 @@ func (s *Server) remoteSet(w http.ResponseWriter, r *http.Request) {
 			s.Cfg.SetPassword(b.Password)
 			s.mu.Lock()
 			s.sessions = map[string]*session{}
+			s.saveRevokedLocked()
 			s.mu.Unlock()
 			s.issue(w, r, RoleAdmin)
 		}

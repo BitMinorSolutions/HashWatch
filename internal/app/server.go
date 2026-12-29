@@ -49,11 +49,12 @@ type Server struct {
 	Fan    *FanSync         // re-applies a persisted Cooler fan speed
 	Update *update.Runner   // OTA for the Pi service; never talks to a miner
 
-	mu       sync.Mutex
-	pwMu     sync.Mutex // serializes password changes so only one first-time set can win
-	sessions map[string]*session
-	lim      limiter
-	Now      func() time.Time
+	mu        sync.Mutex
+	pwMu      sync.Mutex          // serializes password changes so only one first-time set can win
+	sessions  map[string]*session // keyed by SHA-256 of the cookie token
+	sessStore sessionStore
+	lim       limiter
+	Now       func() time.Time
 
 	handler       http.Handler
 	lnMu          sync.Mutex
@@ -68,7 +69,10 @@ func (s *Server) Handler() http.Handler {
 		s.mu.Unlock()
 		return h
 	}
-	s.sessions = map[string]*session{}
+	if s.Now == nil {
+		s.Now = time.Now
+	}
+	s.loadSessionsLocked()
 	s.lim = limiter{fails: map[string]*failRec{}}
 	if s.Now == nil {
 		s.Now = time.Now
@@ -707,6 +711,7 @@ func (s *Server) password(w http.ResponseWriter, r *http.Request) {
 	s.Cfg.Save()
 	s.mu.Lock()
 	s.sessions = map[string]*session{}
+	s.saveRevokedLocked()
 	s.mu.Unlock()
 	if b.New != "" {
 		s.issue(w, r, RoleAdmin)
