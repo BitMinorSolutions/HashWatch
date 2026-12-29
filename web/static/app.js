@@ -196,24 +196,46 @@ function viewShareOnly() { document.body.classList.remove("dash-v31");
     <h1>This ${esc(APP)} is shared by link only</h1>
     <p class="lead">Open the share link you were sent to watch this dashboard. If it stopped working, the owner turned sharing off or made a new link: ask them for the current one.</p></div></div>`;
 }
-function viewLogin() { document.body.classList.remove("dash-v31");
-  root.innerHTML = `<div class="center"><div class="auth view">
-    <img class="auth-logo" src="/assets/icons/icon-192.png" alt="">${TAG ? `<div class="auth-tag">${esc(APP)} · ${esc(TAG)}</div>` : ""}
-    <h1>Welcome back</h1><p class="lead" id="lead">Enter your ${esc(APP)} password. If the owner made you an account, enter your username too.</p>
-    <form class="panel" id="f" autocomplete="on">
-      <label class="f" for="un" style="margin-top:0">Username <span class="t3">· optional</span></label>
-      <input class="input" id="un" name="username" type="text" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="32" placeholder="Leave blank for the owner password">
-      <div id="pwWrap"><label class="f" for="pw">Password</label>
-      <input class="input" id="pw" type="password" autocomplete="current-password" required autofocus></div>
-      <div class="err" id="e"></div>
-      <button class="btn accent lg block" id="b">Sign in</button>
-    </form></div></div>`;
-  $("#f").onsubmit = async (ev) => { ev.preventDefault(); const b = $("#b"); b.disabled = true; $("#e").textContent = "";
-    const body = { username: $("#un").value.trim(), password: $("#pw").value };
-    const r = await fetch("/api/login", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-CSRF-Token": S.csrf || "" }, body: JSON.stringify(body) });
-    let j = {}; try { j = await r.json(); } catch (e) {}
-    if (r.ok) { boot(); return; }
-    b.disabled = false; $("#e").textContent = j.error || "HTTP " + r.status; };
+function viewLogin() { document.body.classList.remove("dash-v31"); document.body.classList.add("login-v");
+  const L = S.loginKeep || {};
+  root.innerHTML = `<div class="lg-wrap"><div class="lg"><div class="lg-brand"><img src="/assets/icons/icon-192.png" alt=""><b>${esc(APP)}</b><small>${esc(TAG || "Powered by Bitminor")}</small></div>
+    <form class="lg-card" id="f" autocomplete="on">
+    <div class="lg-f"><label class="f" for="un">Username <span class="opt">· leave blank for the owner password</span></label><div class="lg-in">${ic("user")}<input class="input" id="un" name="username" type="text" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="32" placeholder="Username" value="${esc(L.user || "")}"></div></div>
+    <div class="lg-f"><label class="f" for="pw">Password</label><div class="lg-in has-eye">${ic("lock")}<input class="input" id="pw" type="password" autocomplete="current-password"><button type="button" class="eye" id="pwEye" aria-label="Show password">${ic("eye")}</button></div></div>
+    <div id="lgMsg"></div>
+    <button class="btn accent lg block" id="b">Sign in</button>
+    </form><div class="lg-foot">Sign in from your home network or Tailscale.</div></div></div>`;
+  S.loginKeep = null;
+  $("#un").focus();
+  $("#pwEye").onclick = () => { const i = $("#pw"), show = i.type === "password"; i.type = show ? "text" : "password"; $("#pwEye").setAttribute("aria-label", show ? "Hide password" : "Show password"); };
+  const msg = (kind, icon, text) => { $("#lgMsg").innerHTML = `<div class="lg-msg ${kind}" role="alert">${ic(icon)}<span>${esc(text)}</span></div>`; };
+  if (L.msg) { msg(L.msg.kind, L.msg.icon, L.msg.text); if (L.msg.bad) { $("#un").classList.add("bad"); if (L.msg.pwBad) $("#pw").classList.add("bad"); } }
+  const unlock = (secs) => {
+    const b = $("#b"); b.disabled = true;
+    clearInterval(S.lockT);
+    const end = Date.now() + secs * 1000;
+    S.lockT = setInterval(() => { if (Date.now() >= end) { clearInterval(S.lockT); b.disabled = false; $("#lgMsg").innerHTML = ""; } }, 1000);
+  };
+  if (L.lock) unlock(L.lock);
+  ["#un", "#pw"].forEach(s => $(s).addEventListener("input", () => { $("#un").classList.remove("bad"); $("#pw").classList.remove("bad"); }));
+  $("#f").onsubmit = async (ev) => { ev.preventDefault(); const b = $("#b"); if (b.disabled) return;
+    b.disabled = true; b.classList.add("loading"); $("#f").classList.add("is-loading"); $("#lgMsg").innerHTML = "";
+    $("#un").readOnly = true; $("#pw").readOnly = true;
+    const user = $("#un").value.trim();
+    const body = { username: user, password: $("#pw").value };
+    let r, j = {};
+    try { r = await fetch("/api/login", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-CSRF-Token": S.csrf || "" }, body: JSON.stringify(body) }); try { j = await r.json(); } catch (e) {} }
+    catch (e) { r = { ok: false, status: 0 }; j = { error: "Can't reach " + APP + "." }; }
+    if (r.ok) { document.body.classList.remove("login-v"); boot(); return; }
+    b.disabled = false; b.classList.remove("loading"); $("#f").classList.remove("is-loading"); $("#un").readOnly = false; $("#pw").readOnly = false;
+    const text = j.error || "HTTP " + r.status;
+    if (r.status === 429) { const secs = +(j.retry_after || r.headers.get("Retry-After") || 60); msg("warn", "timer", text); unlock(secs); return; }
+    if (/turned off/i.test(text)) { msg("warn", "lock", text); $("#un").classList.add("bad"); return; }
+    // The owner path (blank username) answers "Incorrect password."; the design shows one message for both.
+    msg("bad", "circle-alert", /^Incorrect password\.?$/.test(text) ? "Incorrect username or password." : text);
+    if (r.status === 401) { $("#un").classList.add("bad"); $("#pw").classList.add("bad"); }
+    $("#pw").select();
+  };
 }
 function minerForm(id) {
   return `<label class="f" for="${id}-ip" style="margin-top:0">Miner IP address</label>
@@ -411,6 +433,7 @@ function shell() {
   S.data = null; S.hist = []; S.hits = []; S.mining = null; S.round = null; S.can = false; S.ctl.init = false; S.remote = S.state.remote || {}; S.net = null; S.netRev = 0; S.liveTok = (S.liveTok || 0) + 1; S.liveHold = false; S.liveAgain = null; if (typeof MINING !== "undefined") MINING.stop();
   S.charts.forEach(c => c.destroy()); S.charts = [];
   DASH.wire();
+  mountAccount();
   window.onhashchange = () => route();
   route(true);
   refresh(true);
@@ -1401,6 +1424,7 @@ function updateControlsSheet() {
   });
   if ($("#ledNow")) $("#ledNow").innerHTML = c.led_mode ? `Currently ${c.led_hex ? `<span class="sw-i" style="background:${esc(c.led_hex)}"></span>` : ""}${esc(MODE[c.led_mode] || c.led_mode)}${isNum(c.led_brightness) ? " · " + c.led_brightness + "%" : ""}` : "—";
   ledUI();
+  decorateSheetVO();
 }
 
 /* ---------------- Badges sheet ---------------- */
@@ -1432,7 +1456,6 @@ const DASH = {
       <div class="brand"><img src="/assets/icons/icon-192.png" alt=""><div><b>${esc(APP)}</b>${TAG ? `<small>${esc(TAG)}</small>` : ""}</div></div>
       <div class="miners" id="minerBar">${ms.map(m => `<button class="mc ${m.id === curId ? "on" : ""}" data-m="${esc(m.id)}"><span class="dot warn"></span><span class="nm">${esc(m.name)}</span><span class="ip">${minerIP(m)}</span><span class="hr">—</span></button>`).join("")}</div>
       <div class="fleet" id="fleetBar" hidden></div>
-      ${signedInPill()}
       <div class="stat" id="hdrLive"><span class="dot warn"></span><span>Connecting…</span></div>
       <div class="acts">
         ${isView() || isUser() ? "" : `<button class="ib" data-sheet="share" title="Share my dashboard" aria-label="Share my dashboard">${v3ic("share")}<em class="rem-dot" id="remDot" style="display:none"></em></button>`}
@@ -1834,7 +1857,7 @@ const DASH = {
     if ($("#ctlDev")) {
       $("#ctlDev").innerHTML = `<span class="dm-l">${esc(mdlFull)}</span><span class="mono fwx">${esc(id.firmware || "—")}</span><span class="drx">Drops <b>${esc(dropTxt)}</b></span>`;
     }
-    if ($("#devIp")) $("#devIp").textContent = (S.miner && S.miner.host) || d.miner_host || "—";
+    if ($("#devIp")) $("#devIp").textContent = isUser() && S.miner && !S.miner.mine ? "Owner's miner" : ((S.miner && S.miner.host) || d.miner_host || "—");
     if ($("#devKv")) {
       $("#devKv").innerHTML = `
         <div><span>Model</span><b>${esc(mdlFull)}</b></div>
@@ -1850,6 +1873,7 @@ const DASH = {
     }
     if (S.route === "controls") updateControlsSheet();
     if (S.route === "raw") VIEWS.raw.update();
+    decorateVO();
   },
 
   drawCharts: () => {
@@ -2143,6 +2167,16 @@ function dayLabel(t) {
   if (d.toDateString() === now.toDateString()) return "Today"; if (d.toDateString() === y.toDateString()) return "Yesterday";
   return d.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
 }
+// User actions: the title without the leading name, the miner next to it, and a chip with who did it.
+function alertText(a) {
+  if (a.kind === "user" && a.by) {
+    let t = a.title || "";
+    if (t.toLowerCase().startsWith(String(a.by).toLowerCase() + " ")) t = t.slice(String(a.by).length + 1);
+    t = t.charAt(0).toUpperCase() + t.slice(1);
+    return `<b>${esc(t)}${a.miner_name ? ` <span class="mn">· ${esc(a.miner_name)}</span>` : ""}</b><span><span class="al-by"><span class="av${a.by === "Owner" ? " owner" : ""}">${esc(initials(a.by))}</span>${esc(a.by)}</span></span>`;
+  }
+  return `<b>${esc(a.title)}</b><span>${esc(a.body)}</span>`;
+}
 VIEWS.alerts = {
   build: () => `<section class="panel panel-pad"><div class="sec-h"><h2>Alert history <span class="t3" id="alCount"></span></h2>
       <div style="display:flex;gap:8px">${isUser() ? "" : `<a class="btn ghost sm" href="#/settings?alerts">${ic("settings", "sm")}Alert settings</a><button class="btn ghost sm" id="alClear">Clear</button>`}</div></div>
@@ -2161,7 +2195,7 @@ VIEWS.alerts = {
     let last = "";
     el.innerHTML = S.alerts.map(a => { const [, c] = TONE[a.level] || TONE.info, dl = dayLabel(a.t), h = dl !== last ? `<div class="al-day">${esc(dl)}</div>` : ""; last = dl;
       return h + `<div class="al-row ${a.kind === "block" ? "is-block" : ""}"><div class="al-ic t-${c}">${ic(KIND_ICON[a.kind] || "bell", "sm")}</div>
-        <div class="al-txt"><b>${esc(a.title)}</b><span>${esc(a.body)}</span>${a.url ? `<span class="mono al-url">${esc(a.url)}</span>` : ""}</div>
+        <div class="al-txt">${alertText(a)}${a.url ? `<span class="mono al-url">${esc(a.url)}</span>` : ""}</div>
         <div class="al-t"><span data-rel="${a.t}">${rel(a.t)}</span><small>${esc(new Date(a.t * 1000).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }))}</small></div></div>`; }).join("");
   },
 };
@@ -2278,11 +2312,11 @@ VIEWS.settings = {
     return `${locked ? `<div class="banner">${ic("lock", "sm")}<div><b>Read-only preview.</b> Settings, sharing and alert switches are locked here. In your own copy of ${esc(APP)} they all work.</div></div>` : ""}
     <div class="cols set-cols">
       <div class="span-7 set-col">
+        <section class="panel panel-pad" id="usersSet"><div class="sk" style="height:160px"></div></section>
         <section class="panel panel-pad" id="remoteSet"><div class="sk" style="height:120px"></div></section>
         <section class="panel panel-pad" id="tsSet" hidden></section>
         <section class="panel panel-pad" id="secSet"><div class="sk" style="height:220px"></div></section>
         <section class="panel panel-pad" id="sessSet"><div class="sk" style="height:120px"></div></section>
-        <section class="panel panel-pad" id="usersSet"><div class="sk" style="height:160px"></div></section>
         <section class="panel panel-pad" id="autoFeat"><div class="sk" style="height:220px"></div></section>
         <section class="panel panel-pad" id="alertsSet"><div class="sk" style="height:220px"></div></section>
         <section class="panel panel-pad" id="ntfySet"><div class="sk" style="height:220px"></div></section>
@@ -2794,58 +2828,176 @@ function secUI() {
   on("vpBtn", async () => { const pw = await promptDialog("View-only password", "Anyone who signs in with this can see the dashboard but can't change anything. Leave empty to remove it.", "View-only password", "password", "Save", true); if (pw == null) return;
     try { S.sec = await api("/api/security/view", { method: "POST", body: { password: pw } }); toast(pw ? "View-only password saved" : "View-only password removed"); secUI(); } catch (e) { toast(e.message, "bad"); } });
 }
-/* ---------------- settings: user accounts (owner) ---------------- */
+/* ---------------- settings: Users card (owner, admin only) ---------------- */
 async function usersLoad() { if (!$("#usersSet")) return; try { S.users = (await api("/api/users")).users || []; } catch (e) { S.users = null; } usersUI(); }
+const US = { open: null, menu: null, addOpen: null, addErr: null, addName: "", addMiners: [], saved: null };
 function usersUI() {
   const el = $("#usersSet"); if (!el) return;
   const st = S.state, need = !st.auth_required, locked = st.locked || need, dis = locked ? " disabled" : "";
   const ms = (st.miners || []).filter(m => m.kind !== "remote"), U = S.users || [];
+  const phone = isPhone();
   const nameOf = (id) => (ms.find(m => m.id === id) || {}).name || "a removed miner";
-  const boxes = (sel, attr) => ms.map(m => `<label class="chk"><input type="checkbox" ${attr}="${esc(m.id)}"${sel.includes(m.id) ? " checked" : ""}${dis}><i>${ic("check", "sm")}</i><span>${esc(m.name)}</span></label>`).join("");
-  el.innerHTML = setH("users", "Users", `Give a friend their own sign-in. They can watch every miner, and fully control only the miners you tick. Your passwords, sharing, Tailscale, updates and notifications stay yours.`) +
-    (need ? `<div class="notice-s">${ic("lock", "sm")}<span>Set your admin password first.</span></div>` : "") +
-    `<div class="user-list">${U.length ? U.map(u => `<div class="user-row${u.disabled ? " off" : ""}" data-u="${esc(u.id)}">
-        <div class="user-top"><div class="user-av">${esc((u.name || "?").slice(0, 1).toUpperCase())}</div>
-          <div class="user-t"><b>${esc(u.name)}</b><span>${u.disabled ? "Turned off · can't sign in" : u.miners.length ? "Controls " + esc(u.miners.map(nameOf).join(", ")) : "Watch only · no miners assigned"}${u.sessions && !u.disabled ? ` · ${u.sessions} signed in` : ""}</span></div>
-          <span class="pill ${u.disabled ? "warn" : "good"}">${u.disabled ? "Off" : "Active"}</span></div>
-        <div class="user-sub">Can control</div>
-        <div class="user-miners">${boxes(u.miners || [], "data-m")}</div>
-        <div class="user-acts"><button class="btn ghost sm" data-a="pw"${dis}>${ic("key-round", "sm")}Reset password</button><button class="btn ghost sm" data-a="toggle"${dis}>${ic(u.disabled ? "circle-check" : "lock", "sm")}${u.disabled ? "Turn on" : "Turn off"}</button><span class="grow"></span><button class="btn danger sm" data-a="del"${dis}>Delete</button></div>
-      </div>`).join("") : `<p class="fine" style="margin:0">No users yet. Everyone else signs in with your admin or view-only password.</p>`}</div>
-    ${locked ? "" : `<details class="disclose"${U.length ? "" : " open"}><summary>${ic("plus", "sm")}Add a user</summary><form id="uaF" autocomplete="off" style="padding-top:12px">
-      <label class="f" style="margin-top:0" for="uaN">Username</label><input class="input" id="uaN" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="e.g. Grumpy" required>
-      <label class="f" for="uaP">Password</label><input class="input" id="uaP" type="password" autocomplete="new-password" minlength="6" required>
-      <span class="f">Can control</span><div class="user-miners">${boxes([], "data-nm")}</div>
-      <div class="err" id="uaE"></div><button class="btn accent block" style="margin-top:12px">${ic("plus", "sm")}Add user</button></form></details>`}
-    <p class="fine">Users sign in with their username from your home network or Tailscale. Every change they make to a miner asks for their password again and shows up in Alerts with their name. Turning an account off, deleting it or resetting its password signs them out at once.</p>`;
-  const put = async (id, body, msg) => { try { S.users = (await api("/api/users/" + encodeURIComponent(id), { method: "POST", body })).users; toast(msg); } catch (e) { toast(e.message, "bad"); } usersUI(); };
-  $$(".user-row", el).forEach(row => {
-    const id = row.dataset.u, u = U.find(x => x.id === id) || {};
-    $$("[data-m]", row).forEach(cb => cb.onchange = () => put(id, { miners: $$("[data-m]", row).filter(x => x.checked).map(x => x.dataset.m) }, "Miners updated for " + u.name));
-    row.onclick = async (e) => { const b = e.target.closest("[data-a]"); if (!b) return;
-      if (b.dataset.a === "pw") { const pw = await promptDialog("New password for " + u.name, "They'll be signed out everywhere and use this password from now on. At least 6 characters.", "New password", "password", "Save"); if (pw == null) return; put(id, { password: pw }, "Password reset for " + u.name); }
-      if (b.dataset.a === "toggle") { if (!u.disabled && !await confirmDialog("Turn off " + u.name + "?", "They're signed out right away and can't sign in until you turn the account back on.", "Turn off")) return; put(id, { disabled: !u.disabled }, u.disabled ? u.name + " can sign in again" : u.name + " is turned off"); }
-      if (b.dataset.a === "del") { if (!await confirmDialog("Delete " + u.name + "?", "They're signed out right away. Their miners stay in " + esc(APP) + ".", "Delete")) return;
-        try { S.users = (await api("/api/users/" + encodeURIComponent(id), { method: "DELETE", body: {} })).users; toast(u.name + " deleted"); } catch (er) { toast(er.message, "bad"); } usersUI(); } };
+  const picks = (sel, attr) => ms.map(m => `<label class="pick"><input type="checkbox" ${attr}="${esc(m.id)}"${sel.includes(m.id) ? " checked" : ""}${dis}><span class="bx">${ic("check")}</span><span>${esc(m.name)}</span></label>`).join("");
+  const minerChips = (u) => {
+    if (u.disabled) return `<span class="k">Controls</span>` + (u.miners.length ? u.miners.map(id => `<span class="mchip">${esc(nameOf(id))}</span>`).join("") : `<span class="mchip none">No miners</span>`);
+    if (!u.miners.length) return `<span class="mchip none">${ic("eye")}Watch only · no miners assigned</span>`;
+    return `<span class="k">Controls</span>` + u.miners.map(id => `<span class="mchip"><i class="dot"></i>${esc(nameOf(id))}</span>`).join("");
+  };
+  const statusHTML = (u) => {
+    if (u.disabled) return `<span class="st off"><i></i>Turned off</span>`;
+    if (u.sessions) return `<span class="st sess"><i></i>${u.sessions}<span class="sx">&nbsp;signed in</span></span>`;
+    return `<span class="st on"><i></i>Active</span>`;
+  };
+  const userRow = (u) => {
+    const expanded = US.open === u.id;
+    return `<div class="us-row${u.disabled ? " off" : ""}${expanded ? " open" : ""}${US.menu === u.id ? " menu" : ""}" data-u="${esc(u.id)}">
+      <div class="us-main"><span class="av lg${u.disabled ? " off" : ""}">${esc(initials(u.name))}</span>
+      <div class="us-t"><div class="us-n"><b>${esc(u.name)}</b><span class="us-role">User</span></div><div class="us-m">${minerChips(u)}</div></div>
+      <div class="us-side">${statusHTML(u)}<button class="us-more" aria-label="Actions for ${esc(u.name)}" aria-expanded="${expanded || US.menu === u.id ? "true" : "false"}" data-menu="${esc(u.id)}"${dis}>${ic("ellipsis")}</button></div></div>
+      ${expanded ? `<div class="us-edit"><span class="lbl">Can control</span><div class="us-picks">${picks(u.miners || [], "data-m")}</div>
+        <div class="us-acts">${phone ? "" : `<button class="btn ghost sm" data-a="pw">${ic("key-round", "sm")}Reset password</button><button class="btn ghost sm" data-a="toggle">${ic(u.disabled ? "circle-check" : "lock", "sm")}${u.disabled ? "Turn on" : "Turn off"}</button><span class="grow"></span><button class="btn danger sm" data-a="del">Delete</button>`}${US.saved === u.id ? `<span class="saved">${ic("check")}Saved</span>` : ""}</div></div>` : ""}
+    </div>`;
+  };
+  const ownerRow = `<div class="us-row owner"><div class="us-main"><span class="av lg owner">O</span><div class="us-t"><div class="us-n"><b>Owner</b><span class="us-role">Admin</span></div><div class="us-m"><span class="k">Controls</span><span class="mchip">All miners</span></div></div><div class="us-side"><span class="st on"><i></i>You</span><span style="width:32px"></span></div></div></div>`;
+  const n = U.length;
+  const addOpen = US.addOpen == null ? n === 0 : US.addOpen;
+  const ae = US.addErr;
+  const addForm = locked ? "" : `<details class="us-add"${addOpen ? " open" : ""}><summary><span class="pi">${ic("plus")}</span><span class="us-add-t">Add a user</span><span class="hint">Username, password and miners</span></summary>
+    <form class="us-form" id="uaF" autocomplete="off"><div class="us-grid">
+    <div><label class="f" for="uaN">Username</label><input class="input${ae && ae.field === "name" ? " bad" : ""}" id="uaN" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="e.g. maria" value="${esc(US.addName)}">
+    ${ae && ae.field === "name" ? `<div class="fld-msg">${ic("circle-alert")}${esc(ae.msg)}</div>` : `<div class="fld-msg hint">1–32 letters, numbers, spaces, dots, dashes or underscores.</div>`}</div>
+    <div><label class="f" for="uaP">Password</label><div class="pw-wrap"><input class="input${ae && ae.field === "pw" ? " bad" : ""}" id="uaP" type="password" autocomplete="new-password" placeholder="10+ chars">
+    <button type="button" class="eye" aria-label="Show password">${ic("eye")}</button></div>
+    ${ae && ae.field === "pw" ? `<div class="fld-msg">${ic("circle-alert")}${esc(ae.msg)}</div>` : `<div class="fld-msg hint">At least 10 characters. Must be different from the admin and view-only passwords.</div>`}</div></div>
+    ${ae && ae.field === "form" ? `<div class="form-err" role="alert">${ic("circle-alert")}<span>${esc(ae.msg)}</span></div>` : ""}
+    <span class="lbl">Can control <span class="opt">· optional. Without a tick they can watch every miner but change nothing.</span></span><div class="us-picks">${picks(US.addMiners, "data-nm")}</div>
+    <div class="us-foot"><button type="button" class="btn ghost" id="uaCancel">Cancel</button><button class="btn accent">${ic("plus", "sm")}Add user</button></div></form></details>`;
+  el.innerHTML = `<div class="set-h"><div class="set-ic">${ic("users")}</div><div class="set-t"><h2>Users</h2><p>Give someone their own sign-in. They can watch every miner and control only the miners you tick.</p></div>${n ? `<span class="us-count">${n} user${n === 1 ? "" : "s"}</span>` : ""}</div>
+    ${need ? `<div class="notice-s">${ic("lock", "sm")}<span>Set your admin password first.</span></div>` : ""}
+    <div class="us-list">${ownerRow}${n ? U.map(userRow).join("") : `<div class="us-empty"><span class="ei">${ic("users")}</span><div><b>No users yet</b><span>Everyone else signs in with your admin or view-only password.</span></div></div>`}</div>
+    ${addForm}
+    <p class="us-note">Users sign in with their username from your home network or Tailscale. Every change they make asks for their password and is logged in Alerts with their name. Turning an account off, deleting it or resetting its password signs them out at once.</p>`;
+
+  const put = async (id, body) => {
+    try { S.users = (await api("/api/users/" + encodeURIComponent(id), { method: "POST", body })).users; US.saved = id; usersUI(); setTimeout(() => { if (US.saved === id) { US.saved = null; const s = $("#usersSet .saved"); if (s) s.remove(); } }, 2500); return true; }
+    catch (e) { toast(e.message, "bad"); usersUI(); return false; }
+  };
+  const closeMenu = () => { $$("#usMenu, #menuScrim").forEach(x => x.remove()); if (US.menu) { US.menu = null; $$(".us-row.menu").forEach(x => x.classList.remove("menu")); } };
+  const resetPw = (u) => userPwDialog(u);
+  const turnOff = async (u) => {
+    if (!u.disabled && !await usConfirm(`Turn off ${u.name}?`, "They're signed out right away and can't sign in until you turn the account back on.", "Turn off", false)) return;
+    if (await put(u.id, { disabled: !u.disabled })) toast(u.disabled ? u.name + " can sign in again" : u.name + " is turned off");
+  };
+  const del = async (u) => {
+    if (!await usDeleteDialog(u, nameOf)) return;
+    try { S.users = (await api("/api/users/" + encodeURIComponent(u.id), { method: "DELETE", body: {} })).users; toast(u.name + " deleted"); if (US.open === u.id) US.open = null; } catch (er) { toast(er.message, "bad"); }
+    usersUI();
+  };
+  $$(".us-row[data-u]", el).forEach(row => {
+    const id = row.dataset.u, u = U.find(x => x.id === id) || { miners: [] };
+    $$("[data-m]", row).forEach(cb => cb.onchange = () => put(id, { miners: $$("[data-m]", row).filter(x => x.checked).map(x => x.dataset.m) }));
+    const more = $(".us-more", row);
+    if (more) more.onclick = (e) => {
+      e.stopPropagation();
+      if (!phone) { US.open = US.open === id ? null : id; usersUI(); return; }
+      if (US.menu === id) { closeMenu(); return; }
+      closeMenu(); US.menu = id; row.classList.add("menu");
+      document.body.insertAdjacentHTML("beforeend", `<div class="scrim on" id="menuScrim" style="z-index:65"></div><div class="us-menu" role="menu" id="usMenu"><div class="mh"><span class="av">${esc(initials(u.name))}</span><b style="color:var(--t1)">${esc(u.name)}</b></div>
+        <button role="menuitem" data-a="edit">${ic("sliders-horizontal")}Edit miners</button>
+        <button role="menuitem" data-a="pw">${ic("key-round")}Reset password</button>
+        <button role="menuitem" data-a="toggle">${ic(u.disabled ? "circle-check" : "lock")}${u.disabled ? "Turn on" : "Turn off"}</button>
+        <div class="sep"></div><button role="menuitem" class="danger" data-a="del">${ic("trash-2")}Delete user</button></div>`);
+      $("#menuScrim").onclick = () => { closeMenu(); };
+      $("#usMenu").onclick = (ev) => { const b = ev.target.closest("[data-a]"); if (!b) return; closeMenu();
+        if (b.dataset.a === "edit") { US.open = id; usersUI(); setTimeout(() => { const r = $(`.us-row[data-u="${CSS.escape(id)}"] .us-edit`); if (r) r.scrollIntoView({ block: "center" }); }, 50); }
+        if (b.dataset.a === "pw") resetPw(u);
+        if (b.dataset.a === "toggle") turnOff(u);
+        if (b.dataset.a === "del") del(u);
+      };
+    };
+    row.onclick = (e) => { const b = e.target.closest("[data-a]"); if (!b || !row.contains(b)) return;
+      if (b.dataset.a === "pw") resetPw(u);
+      if (b.dataset.a === "toggle") turnOff(u);
+      if (b.dataset.a === "del") del(u);
+    };
   });
-  const f = $("#uaF"); if (f) f.onsubmit = async (e) => { e.preventDefault(); $("#uaE").textContent = "";
-    const body = { name: $("#uaN").value.trim(), password: $("#uaP").value, miners: $$("[data-nm]", f).filter(x => x.checked).map(x => x.dataset.nm) };
-    try { S.users = (await api("/api/users", { method: "POST", body })).users; toast("Added " + body.name); usersUI(); } catch (er) { $("#uaE").textContent = er.message; } };
+  const det = $(".us-add", el);
+  if (det) det.ontoggle = () => { US.addOpen = det.open; };
+  $$(".eye", el).forEach(b => b.onclick = () => { const i = b.parentElement.querySelector("input"); const show = i.type === "password"; i.type = show ? "text" : "password"; b.setAttribute("aria-label", show ? "Hide password" : "Show password"); });
+  const f = $("#uaF");
+  if (f) {
+    $("#uaCancel").onclick = () => { US.addOpen = false; US.addErr = null; US.addName = ""; US.addMiners = []; usersUI(); };
+    f.onsubmit = async (e) => { e.preventDefault();
+      const body = { name: $("#uaN").value.trim(), password: $("#uaP").value, miners: $$("[data-nm]", f).filter(x => x.checked).map(x => x.dataset.nm) };
+      US.addName = body.name; US.addMiners = body.miners; US.addErr = null;
+      try { S.users = (await api("/api/users", { method: "POST", body })).users; toast("Added " + body.name); US.addName = ""; US.addMiners = []; US.addOpen = false; usersUI(); }
+      catch (er) { const m = er.message || "Couldn't add the user.";
+        US.addErr = { msg: m, field: /username|name/i.test(m) ? "name" : /password|characters/i.test(m) ? "pw" : "form" };
+        usersUI(); const inp = US.addErr.field === "pw" ? $("#uaP") : $("#uaN"); if (inp) inp.focus(); }
+    };
+  }
+}
+function usConfirm(title, text, okLabel, danger) {
+  return new Promise((resolve) => {
+    const sc = document.createElement("div"); sc.className = "scrim"; sc.style.zIndex = 63;
+    const d = document.createElement("div"); d.className = "dialog us-dlg"; d.style.zIndex = 64; d.setAttribute("role", "alertdialog"); d.setAttribute("aria-modal", "true");
+    d.innerHTML = `<h2>${esc(title)}</h2><p>${esc(text)}</p><div class="acts"><button class="btn ghost" data-a="0">Cancel</button><button class="btn ${danger ? "danger solid" : "accent"}" data-a="1">${esc(okLabel)}</button></div>`;
+    document.body.append(sc, d); requestAnimationFrame(() => { sc.classList.add("on"); d.classList.add("on"); });
+    const done = (v) => { sc.classList.remove("on"); d.classList.remove("on"); setTimeout(() => { sc.remove(); d.remove(); }, 220); document.removeEventListener("keydown", key); resolve(v); };
+    const key = (e) => { if (e.key === "Escape") done(false); };
+    document.addEventListener("keydown", key); sc.onclick = () => done(false);
+    $("[data-a='0']", d).onclick = () => done(false); $("[data-a='1']", d).onclick = () => done(true);
+  });
+}
+function usDeleteDialog(u, nameOf) {
+  return new Promise((resolve) => {
+    const sc = document.createElement("div"); sc.className = "scrim"; sc.style.zIndex = 63;
+    const d = document.createElement("div"); d.className = "dialog us-dlg"; d.style.zIndex = 64; d.setAttribute("role", "alertdialog"); d.setAttribute("aria-modal", "true");
+    const ctl = (u.miners || []).length ? "controls " + u.miners.map(nameOf).join(", ") : "watch only";
+    const sess = u.sessions && !u.disabled ? ` · ${u.sessions} signed in` : u.disabled ? " · turned off" : "";
+    d.innerHTML = `<h2>Delete ${esc(u.name)}?</h2><p>They're signed out right away and can't sign in again. Their miners stay in ${esc(APP)}.</p>
+      <div class="dlg-user"><span class="av">${esc(initials(u.name))}</span><div><b>${esc(u.name)}</b><span>User · ${esc(ctl)}${esc(sess)}</span></div></div>
+      <div class="err" id="udE" role="alert"></div>
+      <div class="acts"><button class="btn ghost" data-a="0">Cancel</button><button class="btn danger solid" data-a="1">Delete user</button></div>`;
+    document.body.append(sc, d); requestAnimationFrame(() => { sc.classList.add("on"); d.classList.add("on"); });
+    const done = (v) => { sc.classList.remove("on"); d.classList.remove("on"); setTimeout(() => { sc.remove(); d.remove(); }, 220); document.removeEventListener("keydown", key); resolve(v); };
+    const key = (e) => { if (e.key === "Escape") done(false); };
+    document.addEventListener("keydown", key); sc.onclick = () => done(false);
+    $("[data-a='0']", d).onclick = () => done(false); $("[data-a='1']", d).onclick = () => done(true);
+  });
+}
+function userPwDialog(u) {
+  const sc = document.createElement("div"); sc.className = "scrim"; sc.style.zIndex = 63;
+  const d = document.createElement("div"); d.className = "dialog us-dlg"; d.style.zIndex = 64; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true");
+  d.innerHTML = `<h2>Reset password for ${esc(u.name)}</h2><p>They'll be signed out everywhere and use this password from now on.</p>
+    <form id="rpF"><label class="f" for="rp">New password</label><div class="pw-wrap"><input class="input" id="rp" type="password" autocomplete="new-password"></div>
+    <div class="fld-msg hint" id="rpM">At least 10 characters.</div>
+    <div class="acts"><button type="button" class="btn ghost" data-a="0">Cancel</button><button class="btn accent">Save password</button></div></form>`;
+  document.body.append(sc, d); requestAnimationFrame(() => { sc.classList.add("on"); d.classList.add("on"); $("#rp", d).focus(); });
+  const done = () => { sc.classList.remove("on"); d.classList.remove("on"); setTimeout(() => { sc.remove(); d.remove(); }, 220); document.removeEventListener("keydown", key); };
+  const key = (e) => { if (e.key === "Escape") done(); };
+  document.addEventListener("keydown", key); sc.onclick = () => done();
+  $("[data-a='0']", d).onclick = () => done();
+  $("#rpF", d).onsubmit = async (e) => { e.preventDefault();
+    const pw = $("#rp", d).value;
+    try { S.users = (await api("/api/users/" + encodeURIComponent(u.id), { method: "POST", body: { password: pw } })).users; done(); toast("Password reset for " + u.name); usersUI(); }
+    catch (er) { $("#rp", d).classList.add("bad"); const m = $("#rpM", d); m.className = "fld-msg"; m.innerHTML = `${ic("circle-alert")}${esc(er.message)}`; }
+  };
 }
 /* ---------------- settings: a user account's own page ---------------- */
 function userSettingsHTML() {
   const st = S.state, me = (st.user || {}).name || "", ms = (st.miners || []);
-  return `<div class="banner">${ic("users", "sm")}<div><b>Signed in as ${esc(me)}.</b> You can watch every miner here and fully control the ones assigned to you. The owner's settings, passwords and sharing stay with the owner.</div></div>
+  return `<div class="banner">${ic("users", "sm")}<div><b>Signed in as ${esc(me)}.</b> You can watch every miner here and control the ones assigned to you. The owner's settings, passwords and sharing stay with the owner.</div></div>
     <div class="cols set-cols"><div class="span-7 set-col">
+      <section class="panel panel-pad">${setH("server", "Miners", "")}
+        <div class="list me-list">${ms.map(m => `<div class="row-kv"><span style="flex-direction:column;align-items:flex-start;gap:0"><b style="color:var(--t1);font-weight:550">${esc(m.name)}</b><span class="mono t3">${m.mine && m.host ? esc(m.host + ":" + (m.port || 4028)) : "Owner's miner"}</span></span>${m.mine ? `<span class="pill good">${ic("sliders-horizontal", "sm")}You control</span>` : `<span class="vo-pill">${ic("eye")}View only</span>`}</div>`).join("")}</div>
+        <p class="fine">Only the owner can add, remove or reassign miners.</p></section>
       <section class="panel panel-pad" id="autoFeat">${skList(200)}</section></div>
     <div class="span-5 set-col">
-      <section class="panel panel-pad">${setH("server", "Miners", "")}
-        <div class="list">${ms.map(m => `<div class="row-kv"><span style="flex-direction:column;align-items:flex-start;gap:0"><b style="color:var(--t1);font-weight:550">${esc(m.name)}</b><span class="mono t3">${m.mine && m.host ? esc(m.host + ":" + (m.port || 4028)) : "Owner's miner"}</span></span>${m.mine ? `<span class="pill good">${ic("sliders-horizontal", "sm")}You control</span>` : `<span class="pill">${ic("eye", "sm")}View only</span>`}</div>`).join("")}</div>
-        <p class="fine">Only the owner can add, remove or reassign miners.</p></section>
       <section class="panel panel-pad">${setH("lock", "My password", "Changing it signs you out on your other devices.")}
         <form id="mpF"><input type="text" autocomplete="username" value="${esc(me)}" class="sr" tabindex="-1" aria-hidden="true">
           <label class="f" style="margin-top:0" for="mpC">Current password</label><input class="input" id="mpC" type="password" autocomplete="current-password" required>
-          <label class="f" for="mpN">New password</label><input class="input" id="mpN" type="password" autocomplete="new-password" minlength="6" required>
+          <label class="f" for="mpN">New password</label><input class="input" id="mpN" type="password" autocomplete="new-password" minlength="10" required>
           <div class="err" id="mpE"></div><button class="btn ghost block" style="margin-top:12px">Update password</button></form></section>
       <section class="panel panel-pad">${setH("info", "About", TAG ? esc(TAG) : "")}<p class="t2" style="margin:0;font-size:13.5px;line-height:1.55">${esc(APP)} ${esc(st.version || "")} · signed in as ${esc(me)}.</p>
         <button class="btn ghost block" id="so" style="margin-top:16px">${ic("log-out", "sm")}Sign out</button></section></div></div>`;
@@ -2913,7 +3065,7 @@ function autoSetUI() {
     ${opt("best_flash") ? /* OPTIONAL:bestflash */ `<div class="tg-row"><div class="tg-ic">${ic("sparkles", "sm")}</div><div class="tg-t"><b>Flash on a new best share</b><span>A short purple flash when the miner beats its own best share. Your own light comes back after.</span></div>${sw("liBest", li.best_flash, !can, "Best-share flash")}</div>` : ""}
     </div>`;
   $$(".rule .seg", el).forEach(seg);
-  const put = async (body, msg) => { try { S.feat = await api("/api/features", { method: "POST", body: { miner: S.miner.id, ...body } }); toast(msg); S.rules = null; autoSetUI(); autoCard(); } catch (e) { toast(e.message, "bad"); autoSetUI(); } };
+  const put = async (body, msg) => { const pw = await askMinerPassword(); if (pw == null) { autoSetUI(); return; } try { S.feat = await api("/api/features", { method: "POST", body: { miner: S.miner.id, ...body, password: pw } }); toast(msg); S.rules = null; autoSetUI(); autoCard(); } catch (e) { toast(e.message, "bad"); autoSetUI(); } };
   const confirmOn = (what, extra) => confirmDialog(`Turn on ${what}?`, `${esc(APP)} will change your miner on its own when this triggers. ${extra} Every change is logged and shown as an alert.`, "Turn on");
   const sched = (on) => ({ on, default: $("#schedDef").value, rules: S.rules });
   const tog = (id, f) => { const b = $("#" + id); if (b) b.onclick = f; };
@@ -3080,4 +3232,121 @@ function funSetUI() {
 
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S.miner && $("#view")) refresh(false); });
 boot();
+/* ---------------- per-user accounts: v3.1 design (Designer's USERS-SPEC) ---------------- */
+const initials = (n) => String(n || "?").trim().split(/\s+/).map(w => w[0]).slice(0, 2).join("").toUpperCase() || "?";
+const isPhone = () => v3BP() === "iphone";
+// A miner this sign-in can only watch: a user account on a miner not assigned to it,
+// or a view-only sign-in / share link (label treatment).
+const minerVO = (m) => !!(S.state && m && ((isUser() && !m.mine) || S.state.role === "view" || S.state.view_only));
+const acctVO = () => !!(S.state && (S.state.role === "view" || S.state.view_only));
+const userVO = () => isUser() && !(S.miner && S.miner.mine);
+
+function acctInfo() {
+  const st = S.state || {};
+  if (isUser()) {
+    const name = (st.user || {}).name || "User";
+    const mine = (st.miners || []).filter(m => m.mine).map(m => m.name);
+    const role = mine.length ? "User · controls " + (mine.length > 1 ? mine.slice(0, -1).join(", ") + " and " + mine[mine.length - 1] : mine[0]) : "User · watch only";
+    return { name, role, owner: false, initial: initials(name) };
+  }
+  if (acctVO()) return { name: "Guest", role: "View only", owner: false, initial: "G" };
+  return { name: "Owner", role: "Admin · controls every miner", owner: true, initial: "O" };
+}
+function acctHTML() {
+  const a = acctInfo();
+  return `<div class="acct" id="acct"><button class="acct-btn" id="acctBtn" aria-haspopup="menu" aria-expanded="false" aria-label="Account: ${esc(a.name)}" title="${esc(a.name)}"><span class="av${a.owner ? " owner" : ""}">${esc(a.initial)}</span></button>
+    <div class="acct-menu" role="menu"><div class="am-h"><span class="av lg${a.owner ? " owner" : ""}">${esc(a.initial)}</span><div class="am-t"><small>Signed in as</small><b>${esc(a.name)}</b><span>${esc(a.role)}</span></div></div>
+    <div class="am-sep"></div>
+    ${a.owner ? `<button class="am-i" role="menuitem" data-go="users">${ic("users")}Manage users<span class="r">Settings</span></button>` : ""}
+    ${isUser() ? `<button class="am-i" role="menuitem" data-go="mesettings">${ic("key-round")}My password<span class="r">Settings</span></button>` : ""}
+    ${S.state && S.state.auth_required ? `<button class="am-i" role="menuitem" data-go="signout">${ic("log-out")}Sign out</button>` : ""}</div></div>`;
+}
+function closeAcct() {
+  const a = $("#acct"); if (a) { a.classList.remove("open"); $("#acctBtn", a).setAttribute("aria-expanded", "false"); }
+  $$(".acct-menu.portal").forEach(m => m.classList.remove("open"));
+  const s = $("#acctScrim"); if (s) s.classList.remove("on");
+}
+function mountAccount() {
+  const acts = $(".top .acts"); if (!acts) return;
+  $$(".acct-menu.portal, #acctScrim").forEach(x => x.remove());
+  const old = $("#acct"); if (old) old.remove();
+  acts.insertAdjacentHTML("beforeend", acctHTML());
+  const a = $("#acct");
+  if (isPhone()) {
+    document.body.insertAdjacentHTML("beforeend", '<div class="acct-scrim" id="acctScrim"></div>');
+    const m = $(".acct-menu", a); m.classList.add("portal"); document.body.appendChild(m);
+  }
+  const menu = () => $(".acct-menu.portal") || $(".acct-menu", a);
+  const set = (on) => { a.classList.toggle("open", on); if (isPhone()) menu().classList.toggle("open", on); $("#acctBtn").setAttribute("aria-expanded", on ? "true" : "false"); const s = $("#acctScrim"); if (s) s.classList.toggle("on", on); };
+  $("#acctBtn").onclick = (e) => { e.stopPropagation(); set(!a.classList.contains("open")); };
+  const s = $("#acctScrim"); if (s) s.onclick = () => set(false);
+  menu().onclick = async (e) => {
+    const b = e.target.closest("[data-go]"); if (!b) return;
+    set(false);
+    if (b.dataset.go === "signout") { try { await api("/api/logout", { method: "POST", body: {} }); } catch (er) {} boot(); return; }
+    location.hash = "#/settings";
+    if (b.dataset.go === "users") setTimeout(() => { const c = $("#usersSet"); if (c) c.scrollIntoView({ block: "start" }); }, 350);
+    if (b.dataset.go === "mesettings") setTimeout(() => { const c = $("#mpC"); if (c) c.focus(); }, 350);
+  };
+}
+document.addEventListener("click", (e) => { if (!e.target.closest(".acct-menu") && !e.target.closest(".acct-btn")) closeAcct(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("#acct.open")) closeAcct(); });
+
+// Miner chips, Controls tile, Device card: view-only labels and states.
+function decorateVO() {
+  if (!$("#app") || !S.state) return;
+  const ms = S.state.miners || [];
+  $$("#minerBar .mc").forEach(b => {
+    const m = ms.find(x => x.id === b.dataset.m);
+    const vo = minerVO(m), tag = b.querySelector(".vo");
+    b.classList.toggle("is-vo", vo);
+    if (vo && !tag) b.querySelector(".hr").insertAdjacentHTML("beforebegin", `<span class="vo" title="View only">${ic("eye")}<span>View only</span></span>`);
+    if (!vo && tag) tag.remove();
+  });
+  const card = $("#secControls");
+  const vo = isView();
+  if (card) {
+    const wasVO = card.classList.contains("vo");
+    if (vo) {
+      card.classList.add("vo"); card.classList.remove("ctl-locked");
+      const r = $(".ch .r", card), phone = isPhone();
+      if (r && (!r.querySelector(".vo-pill") || !!r.querySelector(".only-phone") !== phone)) {
+        r.innerHTML = `<span class="vo-pill" title="${userVO() ? "This miner isn't assigned to you" : "View only"}">${ic("eye")}View only</span>` + (phone ? `<button class="lnk only-phone" data-sheet="controls">Details ${ic("chevron-right")}</button>` : `<button class="lnk hide-phone" data-sheet="raw">All miner fields ${ic("chevron-right")}</button>`);
+      }
+      $$("button, input", card).forEach(b => { if (!b.closest(".ch")) { b.disabled = true; b.tabIndex = -1; } });
+      const fan = $("#ctlFanRow", card); if (fan && userVO()) fan.hidden = false;
+      const eb = $(".light-btn", card); if (eb) eb.remove();
+      const why = userVO() ? "This miner isn't assigned to you." : "You can watch this miner, but not change it.";
+      const note = phone ? `<div class="vo-note">${ic("lock")}<span><b>View only.</b> ${why}${userVO() ? " Ask the owner if you need to control it." : ""}</span></div>`
+        : `<div class="vo-note foot">${ic("lock")}<span><b>View only.</b> ${why}</span></div>`;
+      const have = card.querySelector(".vo-note");
+      if (!have || have.classList.contains("foot") === phone) {
+        if (have) have.remove();
+        if (phone) card.insertAdjacentHTML("beforeend", note);
+        else { const dm = $("#ctlDev", card); if (dm) dm.outerHTML = note; else { const au = $("#ctlAutos", card); if (au) au.insertAdjacentHTML("afterend", note); } }
+      }
+      const led = $("#ctlLedNow", card);
+      if (led && phone) {
+        const hex = ((D().control || {}).led_hex || "#ff6a00").toLowerCase();
+        let dot = led.querySelector(".vo-dot");
+        if (!dot) { led.insertAdjacentHTML("afterbegin", '<i class="vo-dot" aria-hidden="true"></i>'); dot = led.querySelector(".vo-dot"); }
+        dot.style.setProperty("--lc", hex);
+      }
+    } else if (wasVO) {
+      // Switched from a view-only miner to one this sign-in controls: rebuild the dashboard shell.
+      shell();
+      return;
+    }
+  }
+  const dev = $("#devIp");
+  if (dev && isUser() && S.miner && !S.miner.mine) dev.textContent = "Owner's miner";
+}
+function decorateSheetVO() {
+  const sh = $("#sheet"); if (!sh || !$("#ctlCols") || !isView()) return;
+  sh.classList.add("sheet-vo");
+  const bn = $("#ctlBanner");
+  if (bn) bn.innerHTML = `<div class="vo-banner">${ic("eye")}<span><b>View only.</b> ${userVO() ? "This miner isn't assigned to you, so its light and other controls can't be changed." : "Controls can't be changed from this view-only sign-in."}</span></div>`;
+  $$("button, input, select", sh).forEach(b => { if (b.id !== "shX") { b.disabled = true; b.tabIndex = -1; } });
+}
+
 })();
