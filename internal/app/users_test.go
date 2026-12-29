@@ -512,3 +512,156 @@ func TestConfigMigrationNoUsers(t *testing.T) {
 		}
 	}
 }
+
+// ---------------- permission matrix (per-user v2, on v0.9.12) ----------------
+
+// TestPermissionMatrix walks every role against every miner write and every
+// owner-only endpoint. Rows: owner, user on his own miner, user on the owner's
+// miner, view-only password, share link.
+func TestPermissionMatrix(t *testing.T) {
+	r := newUserRig(t)
+	if res, _ := r.admin.do("POST", "/api/security/view", `{"password":"viewonly9"}`); res.StatusCode != 200 {
+		t.Fatal("view password")
+	}
+	view := &tclient{t: t, ts: r.ts}
+	if res, _ := view.do("POST", "/api/login", `{"password":"viewonly9"}`); res.StatusCode != 200 {
+		t.Fatal("view login")
+	}
+
+	type row struct {
+		name string
+		c    *tclient
+		pw   string
+	}
+	rows := []row{{"owner", r.admin, ownerPW}, {"user", r.grumpy, grumpyPW}, {"view", view, ownerPW}}
+
+	// Miner writes: allowed only for the owner (both miners) and the user on "gm".
+	want := map[string]map[string]bool{
+		"owner": {"own": true, "gm": true},
+		"user":  {"own": false, "gm": true},
+		"view":  {"own": false, "gm": false},
+	}
+	for _, rw := range rows {
+		for _, id := range []string{"own", "gm"} {
+			for _, c := range minerCalls(id, rw.pw) {
+				if rw.name == "owner" && c[0] == "/api/control/pool" { // the owner sends the worker; only users may leave it empty
+					c[1] = strings.Replace(c[1], `"worker":""`, `"worker":"owner.worker"`, 1)
+				}
+				res, out := rw.c.do("POST", c[0], c[1])
+				ok := res.StatusCode == 200
+				if ok != want[rw.name][id] {
+					t.Errorf("%s %s on %s: %d %v", rw.name, c[0], id, res.StatusCode, out)
+				}
+				if !ok && res.StatusCode != 403 {
+					t.Errorf("%s %s on %s: refused with %d, want 403", rw.name, c[0], id, res.StatusCode)
+				}
+			}
+		}
+	}
+
+	// Owner-only reads and writes: refused for the user and for view-only.
+	ownerOnly := []struct{ method, path, body string }{
+		{"GET", "/api/users", ""},
+		{"POST", "/api/users", `{"name":"X","password":"xxxxxx1"}`},
+		{"POST", "/api/users/u1", `{"disabled":true}`},
+		{"DELETE", "/api/users/u1", "{}"},
+		{"GET", "/api/remote", ""},
+		{"GET", "/api/tailscale", ""},
+		{"GET", "/api/security", ""},
+		{"GET", "/api/update", ""},
+		{"GET", "/api/ntfy", ""},
+		{"POST", "/api/miners", `{"host":"127.0.0.1:1"}`},
+		{"DELETE", "/api/miners/gm", "{}"},
+		{"POST", "/api/alerts/settings", `{"kinds":{"block":false}}`},
+		{"POST", "/api/alerts/clear", "{}"},
+	}
+	for _, rw := range rows[1:] {
+		for _, c := range ownerOnly {
+			if res, out := rw.c.do(c.method, c.path, c.body); res.StatusCode != 403 {
+				t.Errorf("%s %s %s: %d %v, want 403", rw.name, c.method, c.path, res.StatusCode, out)
+			}
+		}
+	}
+	for _, c := range ownerOnly[:1] {
+		if res, _ := r.admin.do(c.method, c.path, c.body); res.StatusCode != 200 {
+			t.Errorf("owner %s %s: %d", c.method, c.path, res.StatusCode)
+		}
+	}
+	if u, _ := r.s.Cfg.userByID("u1"); u.Disabled || len(u.Miners) != 1 {
+		t.Fatalf("a refused call changed the account: %+v", u)
+	}
+}
+
+// TestUserAdvancedOffKeepsPoolAndRebootLocked: pools and reboot stay behind the
+// owner's Advanced miner controls switch, for users too.
+func TestUserAdvancedOffKeepsPoolAndRebootLocked(t *testing.T) {
+	r := newUserRig(t)
+	r.s.Cfg.mu.Lock()
+	r.s.Cfg.Advanced = false
+	r.s.Cfg.mu.Unlock()
+	for _, c := range minerCalls("gm", grumpyPW) {
+		res, out := r.grumpy.do("POST", c[0], c[1])
+		adv := c[0] == "/api/control/pool" || c[0] == "/api/control/reboot"
+		if adv && (res.StatusCode != 403 || !strings.Contains(fmtErr(out), "Advanced")) {
+			t.Errorf("%s with advanced off: %d %v", c[0], res.StatusCode, out)
+		}
+		if !adv && res.StatusCode != 200 {
+			t.Errorf("%s with advanced off: %d %v", c[0], res.StatusCode, out)
+		}
+	}
+	if r.gm.Reboots != 0 {
+		t.Fatalf("reboot reached the miner with advanced off")
+	}
+}
+
+// TestUserFleetAndAlertsLeakNothing: the v3.1 fleet summary and the alert
+// history a user sees carry no payout address, no other miner's IP, no share
+// link and no notification settings.
+func TestUserFleetAndAlertsLeakNothing(t *testing.T) {
+	r := newUserRig(t)
+	link := shareOn(r.s)
+	r.s.Alerts.Log(Alert{Kind: "link", Level: "info", Title: "New share link", URL: "https://example.trycloudflare.com" + link,
+		Body: "Your share link changed."})
+	ownHost := r.s.Cfg.Miners[0].Host + ":" + strconv.Itoa(r.s.Cfg.Miners[0].Port)
+
+	for _, p := range []string{"/api/state", "/api/live?miner=own", "/api/live?miner=gm"} {
+		res, out := r.grumpy.do("GET", p, "")
+		if res.StatusCode != 200 {
+			t.Fatalf("%s: %d", p, res.StatusCode)
+		}
+		f, ok := out["fleet"].(map[string]any)
+		if !ok || f["total"] != float64(2) {
+			t.Fatalf("%s fleet: %v", p, out["fleet"])
+		}
+		raw, _ := json.Marshal(out)
+		for _, bad := range []string{testPayoutAddr, link, "trycloudflare", "tailscale", "\"remote\""} {
+			if strings.Contains(string(raw), bad) {
+				t.Errorf("%s leaked %q to a user", p, bad)
+			}
+		}
+		fr, _ := json.Marshal(f)
+		if strings.Contains(string(fr), ownHost) || strings.Contains(string(fr), "host") {
+			t.Errorf("%s fleet carries an address: %s", p, fr)
+		}
+	}
+
+	res, out := r.grumpy.do("GET", "/api/alerts", "")
+	if res.StatusCode != 200 {
+		t.Fatalf("alerts: %d", res.StatusCode)
+	}
+	for _, k := range []string{"kinds", "desktop", "desktop_available", "daily_summary_at"} {
+		if _, has := out[k]; has {
+			t.Errorf("user sees notification setting %q", k)
+		}
+	}
+	raw, _ := json.Marshal(out)
+	if strings.Contains(string(raw), link) || strings.Contains(string(raw), "trycloudflare") {
+		t.Errorf("user sees the share link in alerts: %s", raw)
+	}
+	// The owner still sees the link and the settings.
+	_, ao := r.admin.do("GET", "/api/alerts", "")
+	raw, _ = json.Marshal(ao)
+	if !strings.Contains(string(raw), link) || ao["kinds"] == nil {
+		t.Errorf("owner alerts changed: %s", raw)
+	}
+}

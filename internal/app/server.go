@@ -515,7 +515,7 @@ func (s *Server) live(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.Alerts != nil {
 		items, latest := s.Alerts.Since(alertSince, 20)
-		out["alerts"], out["alerts_latest"] = items, latest
+		out["alerts"], out["alerts_latest"] = s.hideShareLinks(r, items), latest
 	}
 	if _, ok := s.Cfg.minerByID(id); ok {
 		lot := s.lotteryPayload(id)

@@ -414,6 +414,7 @@ function shell() {
   window.onhashchange = () => route();
   route(true);
   refresh(true);
+  loadAlerts(); // v3.1 dropped this call, so the alert history (and the per-user audit trail) never loaded
   loadFeatures();
   clearInterval(S.timer); S.timer = setInterval(tick, 1000);
 }
@@ -421,7 +422,7 @@ const onScroll = () => {};
 function route(first) {
   const r = (location.hash.replace(/^#\/?/, "").split(/[?#]/)[0] || "");
   if (r === "settings" || r === "alerts") { S.route = r; openSheet(r); }
-  else if (r === "share") { S.route = r; openShareSheet(); }
+  else if (r === "share" && !isUser()) { S.route = r; openShareSheet(); }
   else if (r === "raw" || r === "controls" || r === "badges") { S.route = r; openDashSheet(r); }
   else {
     S.route = "dashboard"; closeSheet();
@@ -1429,12 +1430,12 @@ const DASH = {
     return `
     <header class="top" id="topbar">
       <div class="brand"><img src="/assets/icons/icon-192.png" alt=""><div><b>${esc(APP)}</b>${TAG ? `<small>${esc(TAG)}</small>` : ""}</div></div>
-      <div class="miners" id="minerBar">${ms.map(m => `<button class="mc ${m.id === curId ? "on" : ""}" data-m="${esc(m.id)}"><span class="dot warn"></span><span class="nm">${esc(m.name)}</span><span class="ip">${m.kind === "remote" ? "Preview" : esc(m.host)}</span><span class="hr">—</span></button>`).join("")}</div>
+      <div class="miners" id="minerBar">${ms.map(m => `<button class="mc ${m.id === curId ? "on" : ""}" data-m="${esc(m.id)}"><span class="dot warn"></span><span class="nm">${esc(m.name)}</span><span class="ip">${minerIP(m)}</span><span class="hr">—</span></button>`).join("")}</div>
       <div class="fleet" id="fleetBar" hidden></div>
-      ${isView() ? `<span class="pill view">View only</span>` : ""}
+      ${signedInPill()}
       <div class="stat" id="hdrLive"><span class="dot warn"></span><span>Connecting…</span></div>
       <div class="acts">
-        ${isView() ? "" : `<button class="ib" data-sheet="share" title="Share my dashboard" aria-label="Share my dashboard">${v3ic("share")}<em class="rem-dot" id="remDot" style="display:none"></em></button>`}
+        ${isView() || isUser() ? "" : `<button class="ib" data-sheet="share" title="Share my dashboard" aria-label="Share my dashboard">${v3ic("share")}<em class="rem-dot" id="remDot" style="display:none"></em></button>`}
         <button class="ib" data-sheet="alerts" title="Alerts" aria-label="Alerts">${v3ic("bell")}<em data-badge></em></button>
         <button class="ib" data-sheet="settings" title="Settings" aria-label="Settings">${v3ic("gear")}</button>
       </div>
@@ -1626,7 +1627,7 @@ const DASH = {
       const key = ms.map(m => m.id).join(",");
       if (mb.dataset.ids !== key) {
         mb.dataset.ids = key;
-        mb.innerHTML = ms.map(m => `<button class="mc" data-m="${esc(m.id)}"><span class="dot warn"></span><span class="nm">${esc(m.name)}</span><span class="ip">${m.kind === "remote" ? "Preview" : esc(m.host)}</span><span class="hr">—</span></button>`).join("");
+        mb.innerHTML = ms.map(m => `<button class="mc" data-m="${esc(m.id)}"><span class="dot warn"></span><span class="nm">${esc(m.name)}</span><span class="ip">${minerIP(m)}</span><span class="hr">—</span></button>`).join("");
       }
       ms.forEach(m => {
         const btn = mb.querySelector(`.mc[data-m="${CSS.escape(m.id)}"]`);
@@ -2144,9 +2145,10 @@ function dayLabel(t) {
 }
 VIEWS.alerts = {
   build: () => `<section class="panel panel-pad"><div class="sec-h"><h2>Alert history <span class="t3" id="alCount"></span></h2>
-      <div style="display:flex;gap:8px"><a class="btn ghost sm" href="#/settings?alerts">${ic("settings", "sm")}Alert settings</a><button class="btn ghost sm" id="alClear">Clear</button></div></div>
+      <div style="display:flex;gap:8px">${isUser() ? "" : `<a class="btn ghost sm" href="#/settings?alerts">${ic("settings", "sm")}Alert settings</a><button class="btn ghost sm" id="alClear">Clear</button>`}</div></div>
       <div id="alList"><div class="sk" style="height:64px"></div></div></section>`,
   wire: () => {
+    if (!$("#alClear")) return; // user accounts: history only
     $("#alClear").onclick = async () => { if (!await confirmDialog("Clear alert history?", "This removes every alert from the list. Alert settings stay the same.", "Clear")) return;
       try { await api("/api/alerts/clear", { method: "POST", body: {} }); S.alerts = []; VIEWS.alerts.update(); badge(); } catch (e) { toast(e.message, "bad"); } };
     if (S.state.locked) $("#alClear").disabled = true;
@@ -2558,6 +2560,21 @@ function pct(p) { if (!isNum(p) || p <= 0) return "0%"; p *= 100; if (p >= 1) re
 function yrs(y) { if (!isNum(y) || y <= 0) return "—"; if (y < 1 / 12) return Math.round(y * 365) + " days"; if (y < 2) return (y * 12).toFixed(0) + " months"; return words(y) + " years"; }
 const usd = (v) => isNum(v) && v > 0 ? "$" + Math.round(v).toLocaleString() : "—";
 const btc = (sat) => isNum(sat) ? (sat / 1e8).toFixed(3) + " BTC" : "—";
+// PLACEHOLDER UI (per-user v2): Designer's v3.1 spec for the signed-in indicator, view-only
+// tile state, Users card and login screen was not in /workspace/design/hashwatch/spec/ yet.
+// These are the Dec 15 pieces wired into the v3.1 header only so the feature can be tested.
+function minerIP(m) {
+  if (m.kind === "remote") return "Preview";
+  if (isUser() && !m.mine) return "Owner's miner";
+  return esc(m.host || "");
+}
+function signedInPill() {
+  if (isUser()) {
+    const name = esc((S.state.user || {}).name || "");
+    return isView() ? `<span class="pill view" data-pu="placeholder">View only · ${name}</span>` : `<span class="pill user-pill" data-pu="placeholder">${name}</span>`;
+  }
+  return isView() ? `<span class="pill view">View only</span>` : "";
+}
 // A user account (owner-made sign-in) is view-only on miners that aren't assigned to it.
 const isUser = () => !!(S.state && S.state.role === "user");
 const isView = () => !!(S.state && (S.state.view_only || (isUser() && !(S.miner && S.miner.mine))));
