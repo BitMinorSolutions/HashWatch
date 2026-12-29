@@ -159,7 +159,7 @@ func (s *Server) featuresGet(w http.ResponseWriter, r *http.Request) {
 	}
 	hot, fromMiner := auto.HotPoint(target)
 	fc := o.Failover.Cfg()
-	out := map[string]any{"opts": o, "fun": fun, "privacy": priv, "can_control": s.canControl(id) && s.role(r) == RoleAdmin,
+	out := map[string]any{"opts": o, "fun": fun, "privacy": priv, "can_control": s.canControlBy(r, id),
 		"heat":         map[string]any{"hot_c": hot, "from_miner": fromMiner, "fallback_c": auto.FallbackHotC},
 		"failover_eff": map[string]any{"dead_min": fc.DeadFor.Minutes(), "cool_min": fc.Cooldown.Minutes(), "return_min": fc.ReturnAfter.Minutes()},
 	}
@@ -180,14 +180,18 @@ func (s *Server) featuresSet(w http.ResponseWriter, r *http.Request) {
 		Failover *FailoverOpts
 		Light    *struct{ Lamp, Celebrate, BestFlash *bool }
 		Fun      *FunSettings
+		Password string `json:"password"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10)).Decode(&b); err != nil {
 		writeJSON(w, 400, map[string]string{"error": "bad request"})
 		return
 	}
 	minerOpts := b.Schedule != nil || b.Failover != nil || b.Light != nil
-	if minerOpts && !s.canControl(b.Miner) {
-		writeJSON(w, 403, map[string]string{"error": ErrNoControl.Error()})
+	if b.Fun != nil && s.role(r) == RoleUser { // lottery / summary settings are the owner's
+		writeJSON(w, 403, map[string]string{"error": ErrUserScope})
+		return
+	}
+	if minerOpts && !s.minerAllowed(w, r, b.Miner) {
 		return
 	}
 	bad := func(msg string) { writeJSON(w, 400, map[string]string{"error": msg}) }
@@ -229,9 +233,18 @@ func (s *Server) featuresSet(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// Automation changes (schedule, failover, light effects) re-check the acting
+	// sign-in's password, the same way miner controls do: the admin password for
+	// the owner, their own password for a user account. Wrong tries by a user
+	// count toward the sign-in lockout.
+	if minerOpts && !s.requireMinerPassword(w, r, b.Password) {
+		return
+	}
+	var audit []auditEntry
 	if minerOpts {
 		snap := s.Poll.Latest(b.Miner)
 		s.Cfg.updateMiner(b.Miner, func(m *Miner) {
+			before := m.Opts
 			if b.Schedule != nil {
 				m.Opts.Schedule = *b.Schedule
 			}
@@ -262,6 +275,20 @@ func (s *Server) featuresSet(w http.ResponseWriter, r *http.Request) {
 					m.Opts.Light.Base = &LightState{Mode: mode, Color: c.LEDHex, Bright: br}
 				}
 			}
+			c := automationChange{schedule: b.Schedule, failover: b.Failover}
+			if l := b.Light; l != nil {
+				c.light = map[string]bool{}
+				if l.Celebrate != nil {
+					c.light["celebrate"] = true
+				}
+				if l.Lamp != nil {
+					c.light["lamp"] = true
+				}
+				if l.BestFlash != nil {
+					c.light["best"] = true
+				}
+			}
+			audit = automationAudit(before, m.Opts, c)
 		})
 		if b.Schedule != nil && s.Auto != nil {
 			s.Auto.ResetSchedule(b.Miner)
@@ -275,6 +302,14 @@ func (s *Server) featuresSet(w http.ResponseWriter, r *http.Request) {
 	if err := s.Cfg.Save(); err != nil {
 		writeJSON(w, 500, map[string]string{"error": err.Error()})
 		return
+	}
+	if minerOpts && s.role(r) == RoleUser {
+		if len(audit) == 0 {
+			audit = append(audit, auditEntry{"Saved automations", "auto"})
+		}
+		for _, e := range audit {
+			s.auditUser(r, b.Miner, e.title, e.action)
+		}
 	}
 	s.featuresGet(w, withMiner(r, b.Miner))
 }

@@ -22,7 +22,7 @@ func TestAutomationInputValidation(t *testing.T) {
 		`{"miner":"m1","schedule":{"on":true,"default":"3"}}`,
 		`{"miner":"m1","schedule":{"on":true,"rules":[{"days":[9],"start":"09:00","end":"10:00","mode":"low"}]}}`,
 		`{"miner":"m1","schedule":{"on":true,"rules":[{"days":[1],"start":"25:00","end":"10:00","mode":"low"}]}}`,
-		`{"miner":"m1","failover":{"on":true,"dead_min":-1}}`,
+		`{"miner":"m1","failover":{"on":true,"dead_min":-1},"password":"mainpass1"}`,
 		`{"miner":"m1","failover":{"on":true,"dead_min":200}}`,
 		`{"miner":"m1","failover":{"on":true,"cool_min":-1}}`,
 		`{"miner":"m1","failover":{"on":true,"return_min":2000}}`,
@@ -35,14 +35,14 @@ func TestAutomationInputValidation(t *testing.T) {
 	if m, _ := s.Cfg.minerByID("m1"); m.Opts.Schedule.On {
 		t.Fatal("rejected settings were saved")
 	}
-	r, out := c.do("POST", "/api/features", `{"miner":"m1","schedule":{"on":true,"default":"Medium","rules":[{"days":[1,2],"start":"22:00","end":"06:00","mode":"low"}]}}`)
+	r, out := c.do("POST", "/api/features", `{"miner":"m1","schedule":{"on":true,"default":"Medium","rules":[{"days":[1,2],"start":"22:00","end":"06:00","mode":"low"}]},"password":"mainpass1"}`)
 	if r.StatusCode != 200 {
 		t.Fatalf("valid schedule refused: %d %v", r.StatusCode, out)
 	}
 	if m, _ := s.Cfg.minerByID("m1"); m.Opts.Schedule.Default != "medium" {
 		t.Fatal("default speed normalised")
 	}
-	r, out = c.do("POST", "/api/features", `{"miner":"m1","failover":{"on":true,"dead_min":5,"cool_min":5,"return_min":15}}`)
+	r, out = c.do("POST", "/api/features", `{"miner":"m1","failover":{"on":true,"dead_min":5,"cool_min":5,"return_min":15},"password":"mainpass1"}`)
 	if r.StatusCode != 200 {
 		t.Fatalf("valid failover refused: %d %v", r.StatusCode, out)
 	}

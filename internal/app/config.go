@@ -90,6 +90,9 @@ type ConfigData struct {
 	Locations   []Location   `json:"locations,omitempty"`
 	Plan        string       `json:"plan,omitempty"` // "" / "free"; V2 may add "pro"
 	PushTargets []PushTarget `json:"push_targets,omitempty"`
+	// Users are people the owner lets sign in with their own name and password
+	// (see users.go). Absent in older files: no users, nothing changes.
+	Users []UserAccount `json:"users,omitempty"`
 }
 
 type Config struct {

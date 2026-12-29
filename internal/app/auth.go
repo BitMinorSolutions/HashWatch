@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -16,6 +17,9 @@ import (
 const (
 	RoleAdmin = "admin"
 	RoleView  = "view"
+	// RoleUser is a person with their own account: watches every miner,
+	// controls only the miners assigned to them, never global settings.
+	RoleUser = "user"
 )
 
 const ErrViewOnly = "View-only access: controls and settings are turned off for this sign-in."
@@ -31,7 +35,8 @@ type session struct {
 	IP       string    `json:"ip"`
 	UA       string    `json:"ua"`
 	Remote   bool      `json:"remote"` // signed in through the remote link
-	Via      string    `json:"via"`    // password | password+2fa | recovery | view-password | view-link
+	Via      string    `json:"via"`    // password | password+2fa | recovery | view-password | view-link | user-password
+	User     string    `json:"-"`      // UserAccount.ID for RoleUser sessions
 }
 
 func randToken(n int) string {
@@ -89,6 +94,12 @@ func (s *Server) role(r *http.Request) string {
 		if viaTunnel(r) && se.Role != RoleView {
 			return ""
 		}
+		if se.Role == RoleUser { // the account must still exist and be on
+			if u, ok := s.Cfg.userByID(se.User); !ok || u.Disabled {
+				s.revokeUser(se.User)
+				return ""
+			}
+		}
 		return se.Role
 	}
 	return ""
@@ -129,11 +140,15 @@ func (s *Server) issue(w http.ResponseWriter, r *http.Request, role string) {
 }
 
 func (s *Server) issueVia(w http.ResponseWriter, r *http.Request, role, via string) {
+	s.issueFor(w, r, role, via, "")
+}
+
+func (s *Server) issueFor(w http.ResponseWriter, r *http.Request, role, via, user string) {
 	tok := randToken(32)
 	now := s.Now()
 	s.mu.Lock()
 	s.sessions[tok] = &session{ID: randToken(6), Role: role, Created: now, LastSeen: now, Exp: now.Add(sessTTL), IP: clientIP(r),
-		UA: trimUA(r.UserAgent()), Remote: viaTunnel(r), Via: via}
+		UA: trimUA(r.UserAgent()), Remote: viaTunnel(r), Via: via, User: user}
 	s.mu.Unlock()
 	secure := r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" || viaTunnel(r)
 	http.SetCookie(w, &http.Cookie{Name: "hw_session", Value: tok, Path: "/", HttpOnly: true, Secure: secure,
@@ -248,8 +263,12 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		tooMany(w, wait)
 		return
 	}
-	var body struct{ Password string }
+	var body struct{ Username, Password string }
 	json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body)
+	if strings.TrimSpace(body.Username) != "" {
+		s.loginUser(w, r, body.Username, body.Password)
+		return
+	}
 	role := ""
 	switch {
 	case s.Cfg.PasswordHash != "" && s.Cfg.CheckPassword(body.Password):
@@ -274,6 +293,35 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	s.succeed(ip)
 	s.issueVia(w, r, role, via)
 	writeJSON(w, 200, map[string]any{"ok": true, "role": role})
+}
+
+// loginUser signs in a user account by name. Wrong names and wrong passwords
+// look the same and count toward the same lockout.
+func (s *Server) loginUser(w http.ResponseWriter, r *http.Request, name, pw string) {
+	ip := clientIP(r)
+	u, found := s.Cfg.userByName(name)
+	ok := false
+	if found && s.Cfg.PasswordHash != "" {
+		ok = u.checkPassword(pw)
+	} else {
+		dummyUserCheck(pw)
+	}
+	if !ok {
+		s.fail(ip, false)
+		if wait := s.blocked(ip, false); wait > 0 {
+			tooMany(w, wait)
+			return
+		}
+		writeJSON(w, 401, map[string]string{"error": "Incorrect username or password."})
+		return
+	}
+	if u.Disabled {
+		writeJSON(w, 401, map[string]string{"error": "This account is turned off. Ask the owner to turn it back on."})
+		return
+	}
+	s.succeed(ip)
+	s.issueFor(w, r, RoleUser, "user-password", u.ID)
+	writeJSON(w, 200, map[string]any{"ok": true, "role": RoleUser})
 }
 
 // viewLink signs a visitor in as view-only from a shared link (/v/<token>).

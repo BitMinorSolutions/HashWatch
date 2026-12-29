@@ -23,6 +23,11 @@ type Alert struct {
 	Title     string `json:"title"`
 	Body      string `json:"body"`
 	URL       string `json:"url,omitempty"`
+	// By is who made a change that was logged here: a user account's name, or
+	// "Owner". Empty for alerts HashWatch raised by itself.
+	By string `json:"by,omitempty"`
+	// Action is the kind of user command, used to pick the icon.
+	Action string `json:"action,omitempty"`
 }
 
 type AlertKind struct {
@@ -152,6 +157,24 @@ func (a *Alerts) Fire(al Alert) (Alert, bool) {
 		go a.Push(al)
 	}
 	return al, true
+}
+
+// Log keeps an entry in the history only: no desktop or phone notification,
+// whatever the alert switches say (used for the per-user audit trail).
+func (a *Alerts) Log(al Alert) Alert {
+	a.mu.Lock()
+	a.seq++
+	if ns := a.Now().UnixMilli(); ns > a.seq {
+		a.seq = ns
+	}
+	al.ID, al.T = a.seq, a.Now().Unix()
+	a.items = append(a.items, al)
+	if len(a.items) > alertsMax {
+		a.items = a.items[len(a.items)-alertsMax:]
+	}
+	a.mu.Unlock()
+	a.save()
+	return al
 }
 
 // Record always keeps the alert in the history, and sends the desktop / phone

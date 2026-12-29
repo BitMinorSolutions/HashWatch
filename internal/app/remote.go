@@ -237,9 +237,29 @@ func (s *Server) alertsGet(w http.ResponseWriter, r *http.Request) {
 	if at == "" {
 		at = DefaultDailySummaryAt
 	}
+	if s.role(r) == RoleUser { // notification settings are the owner's; users only read the history
+		writeJSON(w, 200, map[string]any{"items": s.hideShareLinks(r, items), "latest": latest})
+		return
+	}
 	writeJSON(w, 200, map[string]any{"items": items, "latest": latest, "kinds": kinds,
 		"desktop": !s.Cfg.NotifyOff && !s.Locked, "desktop_available": !s.Locked,
 		"daily_summary_at": at})
+}
+
+// hideShareLinks drops the share link stored on "New share link" alerts for a
+// user account (users never see the share link). Other roles get items as is.
+func (s *Server) hideShareLinks(r *http.Request, items []Alert) []Alert {
+	if s.role(r) != RoleUser {
+		return items
+	}
+	out := make([]Alert, len(items))
+	copy(out, items)
+	for i := range out {
+		if out[i].Kind == "link" {
+			out[i].URL = ""
+		}
+	}
+	return out
 }
 
 func (s *Server) alertsSet(w http.ResponseWriter, r *http.Request) {
