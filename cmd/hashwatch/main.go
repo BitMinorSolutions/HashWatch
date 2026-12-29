@@ -337,6 +337,7 @@ func main() {
 			if srv.Tunnel != nil {
 				srv.Tunnel.Stop()
 			}
+			srv.CloseSessions()
 			poll.SaveNow()
 			stats.Save()
 			if *remote == "" || private {
@@ -352,6 +353,7 @@ func main() {
 	// shutdown; systemd + supervise start the binary now on disk.
 	srv.Update.Exit = shutdown
 	go srv.ConfirmPendingUpdate()
+	go srv.RunSessionFlusher(context.Background())
 	if inAppBundle() && (*remote == "" || private) {
 		home, _ := os.UserHomeDir()
 		srv.Install = install.Check(autostart.Exe(), home)
@@ -414,6 +416,7 @@ func main() {
 		}()
 		if runNative(shellOpts{URL: local + "/?shell=" + runtime.GOOS, Origin: local, Hidden: *hidden, Srv: srv, Quit: shutdown,
 			Name: app.AppName, Tagline: app.Tagline, Version: version, Dir: *dir}) {
+			srv.CloseSessions()
 			return
 		}
 		srv.Shell = "" // no native window on this machine: same app in the browser
@@ -438,6 +441,8 @@ func main() {
 		go func() { time.Sleep(400 * time.Millisecond); openBrowser(local) }()
 	}
 	if err := srv.ServeLoop(); err != nil {
+		srv.CloseSessions()
 		log.Fatal(err)
 	}
+	srv.CloseSessions()
 }

@@ -10,3 +10,6 @@ history-*.json
 .DS_Store
 *.log
 __pycache__/
+
+# Saved sign-ins (hashed tokens only)
+sessions.json

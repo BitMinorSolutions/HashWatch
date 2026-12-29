@@ -27,16 +27,18 @@ const ErrViewOnly = "View-only access: controls and settings are turned off for 
 const sessTTL = 7 * 24 * time.Hour
 
 type session struct {
-	ID       string    `json:"id"` // public id (not the cookie)
-	Role     string    `json:"role"`
-	Created  time.Time `json:"created"`
-	LastSeen time.Time `json:"last_seen"`
-	Exp      time.Time `json:"-"`
-	IP       string    `json:"ip"`
-	UA       string    `json:"ua"`
-	Remote   bool      `json:"remote"` // signed in through the remote link
-	Via      string    `json:"via"`    // password | password+2fa | recovery | view-password | view-link | user-password
-	User     string    `json:"-"`      // UserAccount.ID for RoleUser sessions
+	ID         string    `json:"id"` // public id (not the cookie)
+	Role       string    `json:"role"`
+	Created    time.Time `json:"created"`
+	LastSeen   time.Time `json:"last_seen"`
+	Exp        time.Time `json:"-"`
+	IP         string    `json:"ip"`
+	UA         string    `json:"ua"`
+	Remote     bool      `json:"remote"` // signed in through the remote link
+	Via        string    `json:"via"`    // password | password+2fa | recovery | view-password | view-link | user-password
+	credential string    // fingerprint of the credentials at sign-in; never sent to clients
+	seq        uint64
+	User       string `json:"-"` // UserAccount.ID for RoleUser sessions
 }
 
 func randToken(n int) string {
@@ -53,20 +55,23 @@ func (s *Server) sessionOf(r *http.Request) *session {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	se := s.sessions[c.Value]
+	key := sessionHash(c.Value)
+	se := s.sessions[key]
 	if se == nil {
 		return nil
 	}
 	now := s.Now()
 	// At most 7 days from sign-in, and 7 days idle.
-	if !now.Before(se.Exp) || now.Sub(se.Created) >= sessTTL || now.Sub(se.LastSeen) >= sessTTL {
-		delete(s.sessions, c.Value)
+	if sessionExpired(se, now) {
+		delete(s.sessions, key)
+		s.sessStore.dirty = true
 		return nil
 	}
 	se.LastSeen, se.IP = now, clientIP(r)
 	if ua := r.UserAgent(); ua != "" {
 		se.UA = trimUA(ua)
 	}
+	s.sessStore.dirty = true // saved later, at most every 10 minutes
 	return se
 }
 
@@ -147,8 +152,15 @@ func (s *Server) issueFor(w http.ResponseWriter, r *http.Request, role, via, use
 	tok := randToken(32)
 	now := s.Now()
 	s.mu.Lock()
-	s.sessions[tok] = &session{ID: randToken(6), Role: role, Created: now, LastSeen: now, Exp: now.Add(sessTTL), IP: clientIP(r),
+	se := &session{ID: randToken(6), Role: role, Created: now, LastSeen: now, Exp: now.Add(sessTTL), IP: clientIP(r),
 		UA: trimUA(r.UserAgent()), Remote: viaTunnel(r), Via: via, User: user}
+	se.credential, _ = s.sessionCredential(se)
+	s.sessStore.seq++
+	se.seq = s.sessStore.seq
+	key := sessionHash(tok)
+	s.sessions[key] = se
+	s.trimSessionsLocked(key)
+	s.saveSessionsLocked()
 	s.mu.Unlock()
 	secure := r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" || viaTunnel(r)
 	http.SetCookie(w, &http.Cookie{Name: "hw_session", Value: tok, Path: "/", HttpOnly: true, Secure: secure,
@@ -158,7 +170,13 @@ func (s *Server) issueFor(w http.ResponseWriter, r *http.Request, role, via, use
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie("hw_session"); err == nil {
 		s.mu.Lock()
-		delete(s.sessions, c.Value)
+		key := sessionHash(c.Value)
+		if _, ok := s.sessions[key]; ok {
+			delete(s.sessions, key)
+			s.saveRevokedLocked()
+		} else if s.sessStore.failed {
+			s.saveRevokedLocked()
+		}
 		s.mu.Unlock()
 	}
 	http.SetCookie(w, &http.Cookie{Name: "hw_session", Path: "/", MaxAge: -1})
@@ -360,6 +378,9 @@ func (s *Server) revokeAll(keep func(*session) bool) int {
 			delete(s.sessions, tok)
 			n++
 		}
+	}
+	if n > 0 || s.sessStore.failed {
+		s.saveRevokedLocked()
 	}
 	return n
 }

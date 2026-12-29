@@ -392,6 +392,9 @@ func (s *Server) userSet(w http.ResponseWriter, r *http.Request) {
 		}
 	})
 	if err := s.Cfg.Save(); err != nil {
+		if (b.Disabled != nil && *b.Disabled) || b.Password != nil {
+			s.revokeUser(id)
+		}
 		writeJSON(w, 500, map[string]string{"error": err.Error()})
 		return
 	}
@@ -462,7 +465,23 @@ func (s *Server) mePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	me := s.sessionOf(r)
-	s.revokeAll(func(se *session) bool { return se.User != u.ID || (me != nil && se.ID == me.ID) })
+	s.mu.Lock()
+	for k, se := range s.sessions {
+		if se.User != u.ID {
+			continue
+		}
+		if me != nil && se.ID == me.ID {
+			cred, ok := s.sessionCredential(se)
+			if ok {
+				se.credential = cred
+				continue
+			}
+		}
+		delete(s.sessions, k)
+	}
+	// The surviving session now belongs to the new password: save it now.
+	s.saveRevokedLocked()
+	s.mu.Unlock()
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
