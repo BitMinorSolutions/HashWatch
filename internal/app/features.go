@@ -180,6 +180,7 @@ func (s *Server) featuresSet(w http.ResponseWriter, r *http.Request) {
 		Failover *FailoverOpts
 		Light    *struct{ Lamp, Celebrate, BestFlash *bool }
 		Fun      *FunSettings
+		Password string `json:"password"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10)).Decode(&b); err != nil {
 		writeJSON(w, 400, map[string]string{"error": "bad request"})
@@ -231,6 +232,13 @@ func (s *Server) featuresSet(w http.ResponseWriter, r *http.Request) {
 			bad("Bad lottery settings.")
 			return
 		}
+	}
+	// Automation changes (schedule, failover, light effects) re-check the acting
+	// sign-in's password, the same way miner controls do: the admin password for
+	// the owner, their own password for a user account. Wrong tries by a user
+	// count toward the sign-in lockout.
+	if minerOpts && !s.requireMinerPassword(w, r, b.Password) {
+		return
 	}
 	if minerOpts {
 		snap := s.Poll.Latest(b.Miner)

@@ -284,10 +284,13 @@ func (s *Server) validMiners(ids []string) []string {
 	return out
 }
 
+// minUserPwLen is the shortest password a user account may have.
+const minUserPwLen = 10
+
 // userPasswordOK checks length and that it differs from the owner's passwords.
 func (s *Server) userPasswordOK(w http.ResponseWriter, pw string) bool {
-	if len(pw) < 6 {
-		writeJSON(w, 400, map[string]string{"error": "Use at least 6 characters."})
+	if len(pw) < minUserPwLen {
+		writeJSON(w, 400, map[string]string{"error": "Use at least 10 characters."})
 		return false
 	}
 	if len(pw) > 256 {

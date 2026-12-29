@@ -108,7 +108,7 @@ func minerCalls(id, pw string) [][2]string {
 		{"/api/control/fan", `{"miner":"` + id + `","mode":"auto","password":"` + pw + `"}`},
 		{"/api/control/pool", `{"miner":"` + id + `","pool":1,"url":"stratum+tcp://public-pool.io:21496","worker":"","worker_pass":"x","password":"` + pw + `"}`},
 		{"/api/control/reboot", `{"miner":"` + id + `","password":"` + pw + `"}`},
-		{"/api/features", `{"miner":"` + id + `","failover":{"on":false,"dead_min":5}}`},
+		{"/api/features", `{"miner":"` + id + `","failover":{"on":false,"dead_min":5},"password":"` + pw + `"}`},
 	}
 }
 
@@ -421,12 +421,12 @@ func TestOwnerManagesUsers(t *testing.T) {
 			t.Fatalf("accepted %s", b)
 		}
 	}
-	res, out := r.admin.do("POST", "/api/users", `{"name":"Pat","password":"patpass12","miners":["own","nope","own"]}`)
+	res, out := r.admin.do("POST", "/api/users", `{"name":"Pat","password":"patpass123","miners":["own","nope","own"]}`)
 	if res.StatusCode != 200 {
 		t.Fatalf("add: %d %v", res.StatusCode, out)
 	}
 	raw, _ := json.Marshal(out)
-	if strings.Contains(string(raw), "hash") || strings.Contains(string(raw), "salt") || strings.Contains(string(raw), "patpass12") {
+	if strings.Contains(string(raw), "hash") || strings.Contains(string(raw), "salt") || strings.Contains(string(raw), "patpass123") {
 		t.Fatalf("users list leaks secrets: %s", raw)
 	}
 	p, ok := r.s.Cfg.userByName("pat")
@@ -434,7 +434,7 @@ func TestOwnerManagesUsers(t *testing.T) {
 		t.Fatalf("pat %+v", p)
 	}
 	file, _ := os.ReadFile(filepath.Join(r.dir, "config.json"))
-	if strings.Contains(string(file), "patpass12") || strings.Contains(string(file), grumpyPW) {
+	if strings.Contains(string(file), "patpass123") || strings.Contains(string(file), grumpyPW) {
 		t.Fatal("plaintext password saved")
 	}
 	// Reassign: Grumpy now has no miners and loses control at once.
@@ -456,7 +456,7 @@ func TestOwnerManagesUsers(t *testing.T) {
 	s := &Server{Cfg: cfg, Poll: NewPoller(t.TempDir(), time.Hour), Static: web.FS}
 	ts := newTestServerFrom(t, s)
 	c := &tclient{t: t, ts: ts}
-	if res, _ := c.do("POST", "/api/users", `{"name":"Pat","password":"patpass12"}`); res.StatusCode != 409 && res.StatusCode != 403 {
+	if res, _ := c.do("POST", "/api/users", `{"name":"Pat","password":"patpass123"}`); res.StatusCode != 409 && res.StatusCode != 403 {
 		t.Fatalf("user without admin password: %d", res.StatusCode)
 	}
 }
