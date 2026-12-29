@@ -2501,3 +2501,149 @@ body[data-d="iphone"] .us-menu .mh{display:flex;align-items:center;gap:10px;padd
 .app[data-d="iphone"] .us-add > summary{white-space:nowrap}
 .app[data-d="iphone"] .us-add > summary .hint{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .us-add > summary .us-add-t{white-space:nowrap}
+
+/* ---------------- per-user accounts: Designer spec follow-up ---------------- */
+.owner-miner,.app #devIp.owner-miner,.mc .ip.owner-miner,.raw-table b.owner-miner {
+  font-family: var(--font); color: var(--t3); font-variant-numeric: tabular-nums;
+}
+.app #devIp.owner-miner { font-size: 12.5px; letter-spacing: -.01em; }
+.me-list .owner-miner { font-size: 12.5px; letter-spacing: -.01em; }
+.mc .ip.owner-miner { font-size: 12px; }
+.app[data-d="windows"] .mc .ip.owner-miner { font-size: 13px; }
+.fld-msg[hidden] { display: none; }
+
+.dialog.dlg-v31 {
+  --red: var(--bad);
+  width: min(320px, calc(100vw - 32px)); z-index: 64; padding: 16px;
+  background: var(--surface-dialog, #121418); border: 1px solid var(--line2);
+  border-radius: 16px; box-shadow: 0 30px 60px -20px #000; color: var(--t1);
+  font-family: var(--font);
+}
+.dialog.dlg-v31 h2 { margin: 0; font-size: 14.5px; font-weight: 600; letter-spacing: 0; line-height: 1.35; overflow-wrap: anywhere; }
+.dialog.dlg-v31 p { margin: 6px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--t2); overflow-wrap: anywhere; }
+.dialog.dlg-v31 label.f { margin: 14px 0 6px; font-size: 12px; color: var(--t2); }
+.dialog.dlg-v31 .input { height: 38px; padding: 0 40px 0 10px; border-radius: 8px; background: #0a0c0f; border: 1px solid var(--line2); font-size: 13px; color: var(--t1); }
+.dialog.dlg-v31 .input.bad, .dialog.dlg-v31 .input.bad:focus { border-color: var(--red); box-shadow: none; }
+.dialog.dlg-v31 .pw-wrap .eye { width: 36px; height: 36px; margin-top: -18px; right: 1px; }
+.dialog.dlg-v31 .pw-wrap .eye .i { width: 16px; height: 16px; }
+.dialog.dlg-v31 .cd-err { height: 16px; margin-top: 6px; font-size: 12px; line-height: 16px; color: var(--red); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dialog.dlg-v31 .acts { display: flex; flex-direction: row; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.dialog.dlg-v31 .acts .btn { width: auto; height: 32px; padding: 0 12px; border-radius: 8px; font-size: 12.5px; font-weight: 550; }
+.dialog.dlg-v31 .acts .btn[data-a="1"] { min-width: 76px; }
+.dialog.dlg-v31[aria-busy="true"] .btn:disabled { opacity: 1; cursor: progress; }
+.dialog.dlg-v31 .spin { width: 13px; height: 13px; border-color: rgba(26,18,5,.25); border-top-color: #1a1205; }
+body[data-d="windows"] .dialog.dlg-v31 label.f,
+body[data-d="windows"] .dialog.dlg-v31 .acts .btn,
+body[data-d="windows"] .dialog.dlg-v31 .cd-err { font-size: 13px; }
+@media (max-width: 767px) {
+  .dialog.dlg-v31 .input { height: 44px; font-size: 16px; padding-right: 46px; }
+  .dialog.dlg-v31 .pw-wrap .eye { width: 44px; height: 44px; margin-top: -22px; right: 0; }
+  .dialog.dlg-v31 .acts .btn { height: 44px; flex: 1; }
+}
+
+/* Align written-spec dimensions and accessibility for the new account surfaces */
+.acct-btn .av { width: 28px; height: 28px; font-size: 12px; }
+.av.owner { color: var(--a2); background: rgba(245,165,36,.14); box-shadow: inset 0 0 0 1px rgba(245,165,36,.55); }
+.av:not(.owner):not(.off) { background: #1b1f25; box-shadow: inset 0 0 0 1px var(--line2); }
+@media (min-width: 768px) { .acct-menu { width: 260px; } }
+.us-row.off { opacity: .6; }
+.us-row.off .mchip { opacity: 1; }
+
+.lg { max-width: 360px; }
+.lg-card { padding: 20px; border-radius: 16px; background: #0e1013; border: 1px solid var(--line2, rgba(255,255,255,.1)); }
+@media (max-width: 767px) {
+  .lg-wrap { padding: 24px 8px; }
+  .lg-card { padding: 20px; }
+  .lg-in .input { height: 44px; }
+  .lg-in .eye { width: 44px; height: 44px; right: 0; margin-top: -22px; }
+  .lg-card .btn.lg { height: 44px; }
+  .pw-wrap .eye { width: 44px; height: 44px; right: 0; margin-top: -22px; }
+}
+@media (min-width: 1600px) {
+  body.login-v .lg-card label.f, body.login-v .lg-foot, body.login-v .lg-brand small { font-size: 13px; }
+}
+
+.app[data-d="iphone"] .us-more { width: 44px; height: 44px; }
+.app[data-d="iphone"] .pick { height: 44px; position: relative; }
+.app[data-d="iphone"] .us-acts .btn { min-height: 44px; height: 44px; }
+.app[data-d="iphone"] #mpC, .app[data-d="iphone"] #mpN { height: 44px; }
+body[data-d="iphone"] .msheet #shX { width: 44px; height: 44px; }
+.app[data-d="iphone"] .st .sx { display: inline; }
+
+body[data-d="windows"] .us-add > summary .hint,
+body[data-d="windows"] .us-edit .lbl,
+body[data-d="windows"] .us-edit .err-inline,
+body[data-d="windows"] .us-acts .saved,
+body[data-d="windows"] .us-empty span,
+body[data-d="windows"] .dlg-user span,
+body[data-d="windows"] .form-err,
+body[data-d="windows"] .al-by { font-size: 13px; }
+
+/* View only: controls at exactly 40%, even when nested; light preview at full colour */
+.app .ctl.vo .crow.fan-ro #fanSeg { opacity: 1; }
+.app .ctl.vo #fanCooler .slider { opacity: .4; pointer-events: none; }
+.sheet-vo #ctlCols.ctl-locked { opacity: 1; filter: none; pointer-events: none; }
+.sheet-vo .device { opacity: 1; }
+.sheet-vo .seg button { opacity: .4; }
+.sheet-vo .apply-bar { opacity: 1; pointer-events: none; }
+.sheet-vo .apply-bar .btn, .sheet-vo #ctlCols .btn:disabled { opacity: .4; pointer-events: none; }
+
+/* Settings sheets live directly under <body>, outside .app. */
+body[data-d="iphone"] .msheet .us-main{grid-template-columns:36px minmax(0,1fr) auto;padding:12px;gap:10px}
+body[data-d="iphone"] .msheet .us-edit{padding:2px 12px 12px}
+body[data-d="iphone"] .msheet .us-more{width:40px;height:40px;position:relative}
+body[data-d="iphone"] .msheet .us-more::before{content:"";position:absolute;inset:-2px}
+body[data-d="iphone"] .msheet .us-grid{grid-template-columns:1fr;gap:12px}
+body[data-d="iphone"] .msheet .us-form .input{font-size:16px;height:46px}
+body[data-d="iphone"] .msheet .pick{height:40px;position:relative}
+body[data-d="iphone"] .msheet .us-acts .btn.sm{height:40px;flex:1}
+body[data-d="iphone"] .msheet .us-acts .saved{flex-basis:100%}
+body[data-d="iphone"] .msheet .st .sx{display:none}
+body[data-d="iphone"] .msheet .us-foot .btn{flex:1;height:44px}
+body[data-d="iphone"] .msheet .us-menu::before{content:"";display:block;width:36px;height:4px;border-radius:2px;background:rgba(255,255,255,.16);margin:4px auto 8px}
+body[data-d="iphone"] .msheet .us-menu button{height:48px;font-size:15px}
+body[data-d="iphone"] .msheet .us-menu .mh{display:flex;align-items:center;gap:10px;padding:6px 10px 10px;font-size:13px;color:var(--t2)}
+body[data-d="iphone"] .msheet .us-add > summary{white-space:nowrap}
+body[data-d="iphone"] .msheet .us-add > summary .hint{overflow:hidden;text-overflow:ellipsis;min-width:0}
+body[data-d="iphone"] .msheet .us-more { width: 44px; height: 44px; }
+body[data-d="iphone"] .msheet .pick { height: 44px; position: relative; }
+body[data-d="iphone"] .msheet .us-acts .btn { min-height: 44px; height: 44px; }
+body[data-d="iphone"] .msheet #mpC, body[data-d="iphone"] .msheet #mpN { height: 44px; }
+body[data-d="iphone"] .msheet .st .sx { display: inline; }
+body[data-d="iphone"] .msheet .us-main { grid-template-columns: 36px minmax(0, 1fr) 44px; gap: 5px 10px; }
+body[data-d="iphone"] .msheet .us-t,
+body[data-d="iphone"] .msheet .us-side { display: contents; }
+body[data-d="iphone"] .msheet .us-main > .av { grid-column: 1; grid-row: 1 / span 3; align-self: center; }
+body[data-d="iphone"] .msheet .us-n { grid-column: 2; grid-row: 1; }
+body[data-d="iphone"] .msheet .us-m { grid-column: 2; grid-row: 2; }
+body[data-d="iphone"] .msheet .us-side .st { grid-column: 2; grid-row: 3; justify-self: start; }
+body[data-d="iphone"] .msheet .us-more { grid-column: 3; grid-row: 1 / span 3; align-self: center; }
+body[data-d="iphone"] .msheet .us-side > span[style] { display: none; }
+body[data-d="iphone"] .msheet #mpF button,
+body[data-d="iphone"] .msheet .banner ~ * button#so { min-height: 44px; }
+@media (max-width: 767px) {
+  body[data-d="iphone"] .msheet,
+  body[data-d="iphone"] .msheet.compact-sheet,
+  body[data-d="iphone"] .msheet.share-sheet {
+    height: calc(100dvh - var(--sat, 0px) - 12px);
+    max-height: calc(100dvh - var(--sat, 0px) - 12px) !important;
+  }
+  .msheet #shTabs button { min-height: 44px; }
+}
+.us-add[open] > summary::after { margin-left: auto; margin-right: 4px; }
+body[data-d="iphone"] .msheet .us-main { grid-template-columns: 36px minmax(0, 1fr) auto 44px; column-gap: 8px; }
+body[data-d="iphone"] .msheet .us-main > .av { grid-column: 1; grid-row: 1 / span 2; }
+body[data-d="iphone"] .msheet .us-n { grid-column: 2; grid-row: 1; }
+body[data-d="iphone"] .msheet .us-side .st { grid-column: 3; grid-row: 1; justify-self: end; }
+body[data-d="iphone"] .msheet .us-m { grid-column: 2 / span 2; grid-row: 2; }
+body[data-d="iphone"] .msheet .us-more { grid-column: 4; grid-row: 1 / span 2; }
+body[data-d="iphone"] .msheet .us-n { flex-wrap: wrap; gap: 2px 6px; }
+/* Keep iPhone user rows like the design: status and actions on the right, miner chips wrap. */
+body[data-d="iphone"] .msheet .us-main { grid-template-columns: 36px minmax(0, 1fr) auto; padding: 12px; gap: 8px; }
+body[data-d="iphone"] .msheet .us-t { display: flex; }
+body[data-d="iphone"] .msheet .us-side { display: flex; gap: 2px; }
+body[data-d="iphone"] .msheet .us-main > * { grid-column: auto; grid-row: auto; }
+body[data-d="iphone"] .msheet .us-side > * { grid-column: auto; grid-row: auto; justify-self: auto; }
+body[data-d="iphone"] .msheet .us-side .st { gap: 5px; }
+body[data-d="iphone"] .msheet .us-n { flex-wrap: wrap; gap: 2px 6px; }
+body[data-d="iphone"] .msheet .us-n b { max-width: 100%; }

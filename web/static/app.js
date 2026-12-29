@@ -196,7 +196,7 @@ function viewShareOnly() { document.body.classList.remove("dash-v31");
     <h1>This ${esc(APP)} is shared by link only</h1>
     <p class="lead">Open the share link you were sent to watch this dashboard. If it stopped working, the owner turned sharing off or made a new link: ask them for the current one.</p></div></div>`;
 }
-function viewLogin() { document.body.classList.remove("dash-v31"); document.body.classList.add("login-v");
+function viewLogin() { document.body.classList.remove("dash-v31"); syncV3BP(); document.body.classList.add("login-v");
   const L = S.loginKeep || {};
   root.innerHTML = `<div class="lg-wrap"><div class="lg"><div class="lg-brand"><img src="/assets/icons/icon-192.png" alt=""><b>${esc(APP)}</b><small>${esc(TAG || "Powered by Bitminor")}</small></div>
     <form class="lg-card" id="f" autocomplete="on">
@@ -468,7 +468,7 @@ function ensureSheet() {
 function openSheet(kind) {
   clearTimeout(S.remT);
   const { sh } = ensureSheet();
-  sh.classList.remove("share-sheet", "compact-sheet");
+  sh.classList.remove("share-sheet", "compact-sheet", "sheet-vo");
   const title = kind === "settings" ? "Settings" : "Alerts";
   sh.setAttribute("aria-label", title);
   sh.innerHTML = `<div class="msheet-h"><div class="seg sm" id="shTabs"><button data-k="settings" class="${kind === "settings" ? "on" : ""}">Settings</button><button data-k="alerts" class="${kind === "alerts" ? "on" : ""}">Alerts <em class="badge" data-badge></em></button></div>
@@ -484,7 +484,7 @@ function openSheet(kind) {
 function openDashSheet(kind) {
   clearTimeout(S.remT);
   const { sh } = ensureSheet();
-  sh.classList.remove("share-sheet");
+  sh.classList.remove("share-sheet", "sheet-vo");
   sh.classList.add("compact-sheet");
   const titles = { raw: "All miner fields", controls: "Controls", badges: "Badges" };
   sh.setAttribute("aria-label", titles[kind] || kind);
@@ -715,7 +715,7 @@ function renderOffline() {
   const d = D();
   if (!d || d.ok) { el.hidden = true; el.innerHTML = ""; document.body.classList.remove("miner-off"); return; }
   document.body.classList.add("miner-off");
-  const host = S.miner ? (S.miner.kind === "remote" ? "the shared miner" : esc(S.miner.host + ":" + (S.miner.port || 4028))) : "the miner";
+  const host = S.miner ? (S.miner.kind === "remote" ? "the shared miner" : isUser() && !S.miner.mine ? "the miner" : esc(S.miner.host + ":" + (S.miner.port || 4028))) : "the miner";
   const err = (d.query_errors || []).join("; ") || S.err || "No reply.";
   const last = d.fetched_at_unix ? `Last successful reading <span data-rel="${d.fetched_at_unix}">${rel(d.fetched_at_unix)}</span>.` : "HashWatch will keep trying automatically.";
   el.hidden = false;
@@ -888,7 +888,7 @@ VIEWS.hardware = {
       ["Type", `<span class="mono">${esc([id.hwtype, id.swtype].filter(Boolean).join(" / ") || "—")}</span>`], ["cgminer · API", `${esc(id.cgminer || "—")} · ${esc(id.api || "—")}`],
       ["Device", esc([dev.name, dev.status].filter(Boolean).join(" · ") || "—")], ["Work speed", c.work_name ? cap(c.work_name) : "—"],
       ["Light", c.led_mode ? `${c.led_hex ? `<span class="sw-i" style="background:${esc(c.led_hex)}"></span>` : ""}${esc(MODE[c.led_mode] || cap(c.led_mode))}${isNum(c.led_brightness) ? " · " + c.led_brightness + "%" : ""}` : (er.led ? "LED " + esc(er.led) : "—")],
-      ["Soft-off", esc(er.soft_off == null ? "0" : er.soft_off)], ["Host", d.source === "remote" ? "Preview" : `<span class="mono">${esc(d.miner_host || "—")}</span>`], ["Uptime", esc((d.uptime || {}).human || "—")]]);
+      ["Soft-off", esc(er.soft_off == null ? "0" : er.soft_off)], ["Host", d.source === "remote" ? "Preview" : userVO() ? '<span class="owner-miner">Owner\'s miner</span>' : `<span class="mono">${esc(d.miner_host || "—")}</span>`], ["Uptime", esc((d.uptime || {}).human || "—")]]);
     const nf = (er.net_fail || []).slice().reverse();
     $("#nfN").textContent = nf.length ? `${nf.length} recorded` : "";
     $("#nfList").innerHTML = nf.length ? nf.slice(0, 6).map(x => `<div class="row-kv"><span>${ic("wifi-off", "sm t3")}${esc(absTime(x.unix))}</span><b class="t2" data-rel="${x.unix}">${rel(x.unix)}</b></div>`).join("") : '<div class="row-kv"><span>None recorded</span><b></b></div>';
@@ -1120,7 +1120,8 @@ function wireAdvanced() {
     send("/api/control/reboot", { miner: S.miner.id, password: pw }, "Reboot sent", "#advMsg");
   };
 }
-function confirmDialog(title, html, okLabel) {
+function confirmDialog(title, html, okLabel, auth) {
+  if (auth) return confirmPasswordDialog(title, html, okLabel, auth);
   return new Promise((resolve) => {
     const sc = document.createElement("div"); sc.className = "scrim";
     const d = document.createElement("div"); d.className = "dialog"; d.setAttribute("role", "alertdialog"); d.setAttribute("aria-modal", "true");
@@ -1130,6 +1131,91 @@ function confirmDialog(title, html, okLabel) {
     const key = (e) => { if (e.key === "Escape") done(false); };
     document.addEventListener("keydown", key); sc.onclick = () => done(false);
     $$("[data-a]", d).forEach(b => b.onclick = () => done(b.dataset.a === "1")); $('[data-a="1"]', d).focus();
+  });
+}
+
+// The v3.1 confirm dialog with a password field, used for automation changes.
+// auth.submit(password) returns a promise; the dialog stays open on a wrong password.
+function confirmPasswordDialog(title, html, okLabel, auth) {
+  return new Promise((resolve) => {
+    const previous = document.activeElement;
+    const sc = document.createElement("div"); sc.className = "scrim";
+    const d = document.createElement("div"); d.className = "dialog dlg-v31"; d.setAttribute("role", "alertdialog"); d.setAttribute("aria-modal", "true");
+    d.setAttribute("aria-labelledby", "cdT"); d.setAttribute("aria-describedby", "cdB");
+    const label = isUser() ? "Your password" : "Admin password";
+    d.innerHTML = '<h2 id="cdT">' + esc(title) + '</h2><p id="cdB">' + html + '</p><form id="cdF" novalidate>' +
+      (auth.needsPassword ? '<input type="text" autocomplete="username" value="' + esc(isUser() ? (S.state.user || {}).name || "" : APP) + '" class="sr" tabindex="-1" aria-hidden="true">' +
+      '<label class="f" for="cdP">' + label + '</label><div class="pw-wrap"><input class="input" id="cdP" type="password" autocomplete="current-password" aria-describedby="cdE">' +
+      '<button type="button" class="eye" id="cdEye" aria-label="Show password">' + ic("eye") + '</button></div>' +
+      '<div class="cd-err" id="cdE" role="alert" aria-live="assertive"></div>' : '') +
+      '<div class="acts"><button type="button" class="btn ghost" data-a="0">Cancel</button><button type="submit" class="btn accent" data-a="1"><span>' + esc(okLabel) + '</span></button></div></form>';
+    document.body.append(sc, d);
+    const input = $("#cdP", d), err = $("#cdE", d), ok = $('[data-a="1"]', d), cancel = $('[data-a="0"]', d);
+    let pending = false, closed = false;
+    const done = (v) => {
+      if (closed) return; closed = true;
+      if (input) input.value = "";
+      sc.classList.remove("on"); d.classList.remove("on");
+      setTimeout(() => { sc.remove(); d.remove(); }, 220);
+      document.removeEventListener("keydown", key, true);
+      if (previous && previous.isConnected) previous.focus({ preventScroll: true });
+      resolve(v);
+    };
+    const leave = () => { if (!pending) done(null); };
+    const key = (e) => {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); leave(); }
+      else if (e.key === "Tab") {
+        const fs = $$("button, input", d).filter(x => !x.disabled && x.tabIndex >= 0);
+        if (!fs.length) { e.preventDefault(); return; }
+        const first = fs[0], last = fs[fs.length - 1];
+        if (e.shiftKey && (document.activeElement === first || !d.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && (document.activeElement === last || !d.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
+      }
+    };
+    document.addEventListener("keydown", key, true);
+    sc.onclick = leave; cancel.onclick = leave;
+    const showErr = (text, bad) => {
+      if (!err) { toast(text, "bad"); return; }
+      err.textContent = text; err.title = text;
+      if (input) { input.classList.toggle("bad", !!bad); input.setAttribute("aria-invalid", bad ? "true" : "false"); }
+    };
+    if (input) {
+      $("#cdEye", d).onclick = () => {
+        const show = input.type === "password"; input.type = show ? "text" : "password";
+        $("#cdEye", d).setAttribute("aria-label", show ? "Hide password" : "Show password");
+        $("#cdEye", d).innerHTML = ic(show ? "eye-off" : "eye");
+      };
+      input.addEventListener("input", () => showErr("", false));
+    }
+    $("#cdF", d).onsubmit = async (e) => {
+      e.preventDefault();
+      if (pending || closed) return;
+      const pw = input ? input.value : "";
+      if (input && !pw) { showErr("Incorrect password.", true); input.focus(); return; }
+      pending = true; showErr("", false);
+      d.setAttribute("aria-busy", "true");
+      ok.disabled = true; cancel.disabled = true;
+      ok.innerHTML = '<span class="spin" aria-hidden="true"></span><span class="sr">Confirming…</span>';
+      if (input) input.readOnly = true;
+      try {
+        const result = await auth.submit(pw);
+        pending = false; done({ result });
+      } catch (ex) {
+        pending = false;
+        if (closed) return;
+        const m = (ex && ex.message) || "Something went wrong.";
+        if (m === "Signed out") { done(null); return; }
+        const wrong = /^(That isn't the admin password|That isn't your password|Incorrect password)\.?$/i.test(m);
+        if (!wrong && !/^Too many wrong tries/.test(m)) { done({ error: ex }); return; }
+        d.removeAttribute("aria-busy");
+        ok.disabled = false; cancel.disabled = false;
+        ok.innerHTML = "<span>" + esc(okLabel) + "</span>";
+        if (input) { input.readOnly = false; input.value = ""; }
+        showErr(wrong ? "Incorrect password." : m, true);
+        if (input) input.focus();
+      }
+    };
+    requestAnimationFrame(() => { sc.classList.add("on"); d.classList.add("on"); (input || ok).focus(); });
   });
 }
 
@@ -1857,7 +1943,7 @@ const DASH = {
     if ($("#ctlDev")) {
       $("#ctlDev").innerHTML = `<span class="dm-l">${esc(mdlFull)}</span><span class="mono fwx">${esc(id.firmware || "—")}</span><span class="drx">Drops <b>${esc(dropTxt)}</b></span>`;
     }
-    if ($("#devIp")) $("#devIp").textContent = isUser() && S.miner && !S.miner.mine ? "Owner's miner" : ((S.miner && S.miner.host) || d.miner_host || "—");
+    if ($("#devIp")) showMinerAddress($("#devIp"), isUser() && S.miner && !S.miner.mine);
     if ($("#devKv")) {
       $("#devKv").innerHTML = `
         <div><span>Model</span><b>${esc(mdlFull)}</b></div>
@@ -2117,6 +2203,13 @@ VIEWS.raw = {
       });
       return out;
     };
+    const hiddenAddr = isUser() && S.miner && !S.miner.mine && (!q || "address".includes(q) || "owner's miner".includes(q));
+    if (hiddenAddr || (isUser() && S.miner && !S.miner.mine)) {
+      const rows = (hiddenAddr ? '<div><span>Address</span><b class="owner-miner">Owner\'s miner</b></div>' : "") +
+        ks.map(k => '<div><span>' + esc(k) + '</span><b' + (mm[k] === "Owner's miner" ? ' class="owner-miner"' : '') + '>' + esc(redact(mm[k])) + '</b></div>').join("");
+      $("#rawT").innerHTML = rows || '<div><span>No matches</span></div>';
+      return;
+    }
     $("#rawT").innerHTML = ks.map(k => `<div><span>${esc(k)}</span><b>${esc(redact(mm[k]))}</b></div>`).join("") || '<div><span>No matches</span></div>';
   },
 };
@@ -2140,7 +2233,7 @@ function newAlerts(items, latest) {
   fresh.forEach(a => S.alerts.unshift(a));
   S.alertSeen = Math.max(S.alertSeen, latest || 0, ...fresh.map(a => a.id)); LS.set("hw_alert_seen", S.alertSeen);
   const last = fresh[fresh.length - 1];
-  if (last.kind !== "block") toast(last.title, last.level, last.body);
+  if (last.kind !== "block") toast(alertTitle(last), last.level, last.body);
   badge(); renderCelebrate(); if (S.route === "alerts") VIEWS.alerts.update();
 }
 function badge() {
@@ -2167,15 +2260,27 @@ function dayLabel(t) {
   if (d.toDateString() === now.toDateString()) return "Today"; if (d.toDateString() === y.toDateString()) return "Yesterday";
   return d.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
 }
-// User actions: the title without the leading name, the miner next to it, and a chip with who did it.
+// User actions: the title without the acting user's name, the miner next to it, and a chip from `by`.
+function alertTitle(a) {
+  let t = String(a.title || "");
+  if (!a.by) return t;
+  const by = String(a.by), suffix = " · " + by;
+  if (t.toLowerCase().endsWith(suffix.toLowerCase())) t = t.slice(0, -suffix.length);
+  // Older entries stored the acting user before the action: "Grumpy changed the light".
+  if (a.kind === "user" && t.toLowerCase().startsWith(by.toLowerCase() + " ")) {
+    const rest = t.slice(by.length + 1);
+    if (/^(changed|set|saved|rebooted)\b/.test(rest)) t = rest;
+  }
+  return a.kind === "user" ? t.charAt(0).toUpperCase() + t.slice(1) : t;
+}
 function alertText(a) {
-  if (a.kind === "user" && a.by) {
-    let t = a.title || "";
-    if (t.toLowerCase().startsWith(String(a.by).toLowerCase() + " ")) t = t.slice(String(a.by).length + 1);
-    t = t.charAt(0).toUpperCase() + t.slice(1);
+  if (a.by && a.kind === "user") {
+    const t = alertTitle(a);
     return `<b>${esc(t)}${a.miner_name ? ` <span class="mn">· ${esc(a.miner_name)}</span>` : ""}</b><span><span class="al-by"><span class="av${a.by === "Owner" ? " owner" : ""}">${esc(initials(a.by))}</span>${esc(a.by)}</span></span>`;
   }
-  return `<b>${esc(a.title)}</b><span>${esc(a.body)}</span>`;
+  const t = alertTitle(a);
+  if (a.by) return `<b>${esc(t)}</b><span><span class="al-by"><span class="av">${esc(initials(a.by))}</span>${esc(a.by)}</span></span>`;
+  return `<b>${esc(t)}${a.kind === "user" && a.miner_name ? ` <span class="mn">· ${esc(a.miner_name)}</span>` : ""}</b><span>${esc(a.body)}</span>`;
 }
 VIEWS.alerts = {
   build: () => `<section class="panel panel-pad"><div class="sec-h"><h2>Alert history <span class="t3" id="alCount"></span></h2>
@@ -2597,6 +2702,11 @@ const btc = (sat) => isNum(sat) ? (sat / 1e8).toFixed(3) + " BTC" : "—";
 // PLACEHOLDER UI (per-user v2): Designer's v3.1 spec for the signed-in indicator, view-only
 // tile state, Users card and login screen was not in /workspace/design/hashwatch/spec/ yet.
 // These are the Dec 15 pieces wired into the v3.1 header only so the feature can be tested.
+function showMinerAddress(el, hidden) {
+  el.textContent = hidden ? "Owner's miner" : ((S.miner && S.miner.host) || (S.data && S.data.miner_host) || "—");
+  el.classList.toggle("mono", !hidden);
+  el.classList.toggle("owner-miner", hidden);
+}
 function minerIP(m) {
   if (m.kind === "remote") return "Preview";
   if (isUser() && !m.mine) return "Owner's miner";
@@ -2866,9 +2976,10 @@ function usersUI() {
     <form class="us-form" id="uaF" autocomplete="off"><div class="us-grid">
     <div><label class="f" for="uaN">Username</label><input class="input${ae && ae.field === "name" ? " bad" : ""}" id="uaN" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="e.g. maria" value="${esc(US.addName)}">
     ${ae && ae.field === "name" ? `<div class="fld-msg">${ic("circle-alert")}${esc(ae.msg)}</div>` : `<div class="fld-msg hint">1–32 letters, numbers, spaces, dots, dashes or underscores.</div>`}</div>
-    <div><label class="f" for="uaP">Password</label><div class="pw-wrap"><input class="input${ae && ae.field === "pw" ? " bad" : ""}" id="uaP" type="password" autocomplete="new-password" placeholder="10+ chars">
+    <div><label class="f" for="uaP">Password</label><div class="pw-wrap"><input class="input${ae && ae.field === "pw" ? " bad" : ""}" id="uaP" aria-describedby="uaPH" type="password" autocomplete="new-password" placeholder="10+ chars">
     <button type="button" class="eye" aria-label="Show password">${ic("eye")}</button></div>
-    ${ae && ae.field === "pw" ? `<div class="fld-msg">${ic("circle-alert")}${esc(ae.msg)}</div>` : `<div class="fld-msg hint">At least 10 characters. Must be different from the admin and view-only passwords.</div>`}</div></div>
+    <div class="fld-msg hint" id="uaPH">At least 10 characters</div>
+    ${ae && ae.field === "pw" ? `<div class="fld-msg" role="alert">${ic("circle-alert")}${esc(ae.msg)}</div>` : `<div class="fld-msg hint">Must be different from the admin and view-only passwords.</div>`}</div></div>
     ${ae && ae.field === "form" ? `<div class="form-err" role="alert">${ic("circle-alert")}<span>${esc(ae.msg)}</span></div>` : ""}
     <span class="lbl">Can control <span class="opt">· optional. Without a tick they can watch every miner but change nothing.</span></span><div class="us-picks">${picks(US.addMiners, "data-nm")}</div>
     <div class="us-foot"><button type="button" class="btn ghost" id="uaCancel">Cancel</button><button class="btn accent">${ic("plus", "sm")}Add user</button></div></form></details>`;
@@ -2970,8 +3081,9 @@ function userPwDialog(u) {
   const sc = document.createElement("div"); sc.className = "scrim"; sc.style.zIndex = 63;
   const d = document.createElement("div"); d.className = "dialog us-dlg"; d.style.zIndex = 64; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true");
   d.innerHTML = `<h2>Reset password for ${esc(u.name)}</h2><p>They'll be signed out everywhere and use this password from now on.</p>
-    <form id="rpF"><label class="f" for="rp">New password</label><div class="pw-wrap"><input class="input" id="rp" type="password" autocomplete="new-password"></div>
-    <div class="fld-msg hint" id="rpM">At least 10 characters.</div>
+    <form id="rpF"><label class="f" for="rp">New password</label><div class="pw-wrap"><input class="input" id="rp" aria-describedby="rpH" type="password" autocomplete="new-password"></div>
+    <div class="fld-msg hint" id="rpH">At least 10 characters</div>
+    <div class="fld-msg" id="rpM" role="alert" hidden></div>
     <div class="acts"><button type="button" class="btn ghost" data-a="0">Cancel</button><button class="btn accent">Save password</button></div></form>`;
   document.body.append(sc, d); requestAnimationFrame(() => { sc.classList.add("on"); d.classList.add("on"); $("#rp", d).focus(); });
   const done = () => { sc.classList.remove("on"); d.classList.remove("on"); setTimeout(() => { sc.remove(); d.remove(); }, 220); document.removeEventListener("keydown", key); };
@@ -2981,7 +3093,7 @@ function userPwDialog(u) {
   $("#rpF", d).onsubmit = async (e) => { e.preventDefault();
     const pw = $("#rp", d).value;
     try { S.users = (await api("/api/users/" + encodeURIComponent(u.id), { method: "POST", body: { password: pw } })).users; done(); toast("Password reset for " + u.name); usersUI(); }
-    catch (er) { $("#rp", d).classList.add("bad"); const m = $("#rpM", d); m.className = "fld-msg"; m.innerHTML = `${ic("circle-alert")}${esc(er.message)}`; }
+    catch (er) { $("#rp", d).classList.add("bad"); const m = $("#rpM", d); m.hidden = false; m.className = "fld-msg"; m.innerHTML = `${ic("circle-alert")}${esc(er.message)}`; }
   };
 }
 /* ---------------- settings: a user account's own page ---------------- */
@@ -2990,23 +3102,39 @@ function userSettingsHTML() {
   return `<div class="banner">${ic("users", "sm")}<div><b>Signed in as ${esc(me)}.</b> You can watch every miner here and control the ones assigned to you. The owner's settings, passwords and sharing stay with the owner.</div></div>
     <div class="cols set-cols"><div class="span-7 set-col">
       <section class="panel panel-pad">${setH("server", "Miners", "")}
-        <div class="list me-list">${ms.map(m => `<div class="row-kv"><span style="flex-direction:column;align-items:flex-start;gap:0"><b style="color:var(--t1);font-weight:550">${esc(m.name)}</b><span class="mono t3">${m.mine && m.host ? esc(m.host + ":" + (m.port || 4028)) : "Owner's miner"}</span></span>${m.mine ? `<span class="pill good">${ic("sliders-horizontal", "sm")}You control</span>` : `<span class="vo-pill">${ic("eye")}View only</span>`}</div>`).join("")}</div>
+        <div class="list me-list">${ms.map(m => `<div class="row-kv"><span style="flex-direction:column;align-items:flex-start;gap:0"><b style="color:var(--t1);font-weight:550">${esc(m.name)}</b><span class="${m.mine && m.host ? "mono t3" : "owner-miner"}">${m.mine && m.host ? esc(m.host + ":" + (m.port || 4028)) : "Owner's miner"}</span></span>${m.mine ? `<span class="pill good">${ic("sliders-horizontal", "sm")}You control</span>` : `<span class="vo-pill">${ic("eye")}View only</span>`}</div>`).join("")}</div>
         <p class="fine">Only the owner can add, remove or reassign miners.</p></section>
       <section class="panel panel-pad" id="autoFeat">${skList(200)}</section></div>
     <div class="span-5 set-col">
       <section class="panel panel-pad">${setH("lock", "My password", "Changing it signs you out on your other devices.")}
-        <form id="mpF"><input type="text" autocomplete="username" value="${esc(me)}" class="sr" tabindex="-1" aria-hidden="true">
+        <form id="mpF" novalidate><input type="text" autocomplete="username" value="${esc(me)}" class="sr" tabindex="-1" aria-hidden="true">
           <label class="f" style="margin-top:0" for="mpC">Current password</label><input class="input" id="mpC" type="password" autocomplete="current-password" required>
-          <label class="f" for="mpN">New password</label><input class="input" id="mpN" type="password" autocomplete="new-password" minlength="10" required>
-          <div class="err" id="mpE"></div><button class="btn ghost block" style="margin-top:12px">Update password</button></form></section>
+          <label class="f" for="mpN">New password</label><input class="input" id="mpN" type="password" autocomplete="new-password" aria-describedby="mpH">
+          <div class="fld-msg hint" id="mpH">At least 10 characters</div>
+          <div class="fld-msg" id="mpE" role="alert" hidden></div><button class="btn ghost block" style="margin-top:12px">Update password</button></form></section>
       <section class="panel panel-pad">${setH("info", "About", TAG ? esc(TAG) : "")}<p class="t2" style="margin:0;font-size:13.5px;line-height:1.55">${esc(APP)} ${esc(st.version || "")} · signed in as ${esc(me)}.</p>
         <button class="btn ghost block" id="so" style="margin-top:16px">${ic("log-out", "sm")}Sign out</button></section></div></div>`;
 }
 function userSettingsWire() {
   $("#so").onclick = async () => { await api("/api/logout", { method: "POST", body: {} }); boot(); };
-  $("#mpF").onsubmit = async (e) => { e.preventDefault(); $("#mpE").textContent = "";
-    try { await api("/api/me/password", { method: "POST", body: { current: $("#mpC").value, new: $("#mpN").value } }); toast("Password updated", "good", "Your other devices were signed out."); $("#mpC").value = $("#mpN").value = ""; }
-    catch (er) { $("#mpE").textContent = er.message; } };
+  $("#mpF").onsubmit = async (e) => {
+    e.preventDefault();
+    const cur = $("#mpC"), nw = $("#mpN"), err = $("#mpE");
+    [cur, nw].forEach(i => i.classList.remove("bad"));
+    err.hidden = true; err.textContent = "";
+    const fail = (text) => {
+      const i = text === "Current password is incorrect." || text === "Enter your current password." ? cur : nw;
+      i.classList.add("bad"); err.hidden = false;
+      err.innerHTML = ic("circle-alert") + esc(text);
+      if (i === cur) cur.after(err); else $("#mpH").after(err);
+    };
+    if (!cur.value) { fail("Enter your current password."); return; }
+    if (!nw.value) { fail("Use at least 10 characters."); return; }
+    try {
+      await api("/api/me/password", { method: "POST", body: { current: cur.value, new: nw.value } });
+      toast("Password updated", "good", "Your other devices were signed out."); cur.value = nw.value = "";
+    } catch (er) { fail(er.message); }
+  };
   S.rules = null; autoSetUI(); loadFeatures();
 }
 function sessUI() {
@@ -3065,17 +3193,57 @@ function autoSetUI() {
     ${opt("best_flash") ? /* OPTIONAL:bestflash */ `<div class="tg-row"><div class="tg-ic">${ic("sparkles", "sm")}</div><div class="tg-t"><b>Flash on a new best share</b><span>A short purple flash when the miner beats its own best share. Your own light comes back after.</span></div>${sw("liBest", li.best_flash, !can, "Best-share flash")}</div>` : ""}
     </div>`;
   $$(".rule .seg", el).forEach(seg);
-  const put = async (body, msg) => { const pw = await askMinerPassword(); if (pw == null) { autoSetUI(); return; } try { S.feat = await api("/api/features", { method: "POST", body: { miner: S.miner.id, ...body, password: pw } }); toast(msg); S.rules = null; autoSetUI(); autoCard(); } catch (e) { toast(e.message, "bad"); autoSetUI(); } };
-  const confirmOn = (what, extra) => confirmDialog(`Turn on ${what}?`, `${esc(APP)} will change your miner on its own when this triggers. ${extra} Every change is logged and shown as an alert.`, "Turn on");
+  const put = async (body, msg, action) => {
+    if (!can || isView() || !S.miner) return;
+    const miner = S.miner.id, name = S.miner.name || "this miner";
+    let title = "", text = "";
+    const verb = (on, what) => action === "save" ? "Change " + what + "?" : (on ? "Turn on " : "Turn off ") + what + "?";
+    if (body.failover) {
+      const on = !!body.failover.on;
+      title = verb(on, "Failover");
+      text = !on ? "Failover will stop switching " + name + " to the backup pool if the main pool drops."
+        : action === "save" ? "Failover switches " + name + " to the backup pool after " + body.failover.dead_min + " min if the main pool drops, and back after " + body.failover.return_min + " min."
+        : "Failover switches " + name + " to the backup pool if the main pool drops.";
+    } else if (body.schedule) {
+      const on = !!body.schedule.on;
+      title = verb(on, "Schedule");
+      text = on ? "The schedule sets the work speed of " + name + " at the times you choose" + (action === "save" ? ", using the rules and times you just saved." : ".")
+        : action === "save" ? "This saves the schedule for " + name + ". The schedule stays off, so it won't change the work speed."
+        : "The schedule will stop changing the work speed of " + name + ".";
+    } else if (body.light) {
+      const k = Object.keys(body.light)[0], on = !!body.light[k];
+      const fx = {
+        Celebrate: ["Gold flash on a block", APP + " flashes the light on " + name + " gold when you find a block, then puts your own colour back."],
+        Lamp: ["Status lamp", "The light on " + name + " stays green while hashing and turns red when something's wrong."],
+        BestFlash: ["Flash on a new best share", APP + " flashes the light on " + name + " purple when it beats its own best share."]
+      }[k];
+      title = verb(on, fx[0]);
+      text = on ? fx[1] : APP + " stops using " + fx[0].charAt(0).toLowerCase() + fx[0].slice(1) + " on " + name + ".";
+    }
+    // Freeze what was confirmed, so later edits or a miner switch can't change the request.
+    const payload = JSON.parse(JSON.stringify({ miner, ...body }));
+    const res = await confirmDialog(title, esc(text), "Confirm", {
+      needsPassword: !!(S.state && S.state.auth_required),
+      submit: (pw) => api("/api/features", { method: "POST", body: { ...payload, password: pw } })
+    });
+    if (!res) { autoSetUI(); return; }
+    if (res.error) { toast(res.error.message, "bad"); autoSetUI(); return; }
+    S.feat = res.result; toast(msg); S.rules = null; autoSetUI(); autoCard();
+  };
   const sched = (on) => ({ on, default: $("#schedDef").value, rules: S.rules });
   const tog = (id, f) => { const b = $("#" + id); if (b) b.onclick = f; };
-  tog("auSched", async () => { if (!sc.on && !S.rules.length) { S.rules.push({ days: [0, 1, 2, 3, 4, 5, 6], start: "22:00", end: "07:00", mode: "low" }); } if (!sc.on && !await confirmOn("the work speed schedule", "It sets the work speed at the times you choose.")) return; put({ schedule: sched(!sc.on) }, sc.on ? "Schedule off" : "Schedule on"); });
+  tog("auSched", () => {
+    if (!can || isView()) return;
+    if (!sc.on && !S.rules.length) S.rules.push({ days: [0, 1, 2, 3, 4, 5, 6], start: "22:00", end: "07:00", mode: "low" });
+    put({ schedule: sched(!sc.on) }, sc.on ? "Schedule off" : "Schedule on");
+  });
   const fail = (on) => ({ on, dead_min: +$("#foDead").value || 5, cool_min: +$("#foCool").value || 5, return_min: +$("#foReturn").value || 15 });
-  tog("auFail", async () => { if (!fo.on && !await confirmOn("backup pool failover", "If a pool stays dead or rejecting, it switches to the next pool already set on the miner, then back when the main pool recovers. It never changes pool addresses or passwords.")) return; put({ failover: fail(!fo.on) }, fo.on ? "Failover off" : "Failover on"); });
-  tog("saveFail", () => put({ failover: fail(true) }, "Failover saved"));
-  [["liLamp", "lamp"], ["liCel", "celebrate"], ["liBest", "best_flash"]].forEach(([id, k]) => tog(id, async () => { const want = !li[k];
-    if (want && !await confirmDialog("Let " + APP + " control the light?", "It changes the miner's light for this effect, then puts your own colour back.", "Turn on")) return;
-    put({ light: { [k === "best_flash" ? "BestFlash" : cap(k)]: want } }, want ? "Light effect on" : "Light effect off"); }));
+  tog("auFail", () => put({ failover: fail(!fo.on) }, fo.on ? "Failover off" : "Failover on"));
+  tog("saveFail", () => put({ failover: fail(true) }, "Failover saved", "save"));
+  [["liLamp", "Lamp"], ["liCel", "Celebrate"], ["liBest", "BestFlash"]].forEach(([id, k]) => tog(id, () => {
+    const cur = { Lamp: li.lamp, Celebrate: li.celebrate, BestFlash: li.best_flash }[k], want = !cur;
+    put({ light: { [k]: want } }, want ? "Light effect on" : "Light effect off");
+  }));
   // schedule editor
   const rulesEl = $("#rules");
   rulesEl.onclick = (e) => { const r = e.target.closest(".rule"); if (!r) return; const i = +r.dataset.i, R = S.rules[i];
@@ -3084,7 +3252,7 @@ function autoSetUI() {
     if (e.target.closest(".rm")) { S.rules.splice(i, 1); autoSetUI(); } };
   rulesEl.oninput = (e) => { const r = e.target.closest(".rule"); if (r && e.target.dataset.k) S.rules[+r.dataset.i][e.target.dataset.k] = e.target.value; };
   tog("addRule", () => { S.rules.push({ days: [1, 2, 3, 4, 5], start: "09:00", end: "17:00", mode: "high" }); autoSetUI(); });
-  tog("saveSched", () => put({ schedule: sched(sc.on) }, "Schedule saved"));
+  tog("saveSched", () => put({ schedule: sched(sc.on) }, "Schedule saved", "save"));
 }
 
 /* ---------------- settings: Wi-Fi access + gentle polling ---------------- */
@@ -3300,7 +3468,9 @@ function decorateVO() {
     const m = ms.find(x => x.id === b.dataset.m);
     const vo = minerVO(m), tag = b.querySelector(".vo");
     b.classList.toggle("is-vo", vo);
-    if (vo && !tag) b.querySelector(".hr").insertAdjacentHTML("beforebegin", `<span class="vo" title="View only">${ic("eye")}<span>View only</span></span>`);
+    const where = isPhone() ? "beforebegin" : "afterend";
+    if (vo && !tag) b.querySelector(".hr").insertAdjacentHTML(where, `<span class="vo" title="View only">${ic("eye")}<span>View only</span></span>`);
+    else if (vo && tag) { const hr = b.querySelector(".hr"); if (isPhone()) { if (tag.nextElementSibling !== hr) hr.before(tag); } else if (tag.previousElementSibling !== hr) hr.after(tag); }
     if (!vo && tag) tag.remove();
   });
   const card = $("#secControls");
@@ -3313,8 +3483,8 @@ function decorateVO() {
       if (r && (!r.querySelector(".vo-pill") || !!r.querySelector(".only-phone") !== phone)) {
         r.innerHTML = `<span class="vo-pill" title="${userVO() ? "This miner isn't assigned to you" : "View only"}">${ic("eye")}View only</span>` + (phone ? `<button class="lnk only-phone" data-sheet="controls">Details ${ic("chevron-right")}</button>` : `<button class="lnk hide-phone" data-sheet="raw">All miner fields ${ic("chevron-right")}</button>`);
       }
-      $$("button, input", card).forEach(b => { if (!b.closest(".ch")) { b.disabled = true; b.tabIndex = -1; } });
-      const fan = $("#ctlFanRow", card); if (fan && userVO()) fan.hidden = false;
+      $$("button, input, select", card).forEach(b => { if (!b.closest(".ch")) { b.disabled = true; b.tabIndex = -1; } });
+      const fan = $("#ctlFanRow", card); if (fan) fan.hidden = false;
       const eb = $(".light-btn", card); if (eb) eb.remove();
       const why = userVO() ? "This miner isn't assigned to you." : "You can watch this miner, but not change it.";
       const note = phone ? `<div class="vo-note">${ic("lock")}<span><b>View only.</b> ${why}${userVO() ? " Ask the owner if you need to control it." : ""}</span></div>`
@@ -3339,7 +3509,11 @@ function decorateVO() {
     }
   }
   const dev = $("#devIp");
-  if (dev && isUser() && S.miner && !S.miner.mine) dev.textContent = "Owner's miner";
+  if (dev) showMinerAddress(dev, isUser() && S.miner && !S.miner.mine);
+  $$("#minerBar .mc").forEach(b => {
+    const m = ms.find(x => x.id === b.dataset.m), ip = b.querySelector(".ip");
+    if (m && ip) ip.classList.toggle("owner-miner", isUser() && !m.mine);
+  });
 }
 function decorateSheetVO() {
   const sh = $("#sheet"); if (!sh || !$("#ctlCols") || !isView()) return;

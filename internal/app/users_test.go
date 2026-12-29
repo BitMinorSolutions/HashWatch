@@ -168,7 +168,7 @@ func TestUserControlsOwnMinerOnly(t *testing.T) {
 	for _, a := range items {
 		if a.Kind == "user" {
 			n++
-			if !strings.HasPrefix(a.Title, "Grumpy ") || a.Miner != "gm" || strings.Contains(a.Body, testPayoutAddr) || strings.Contains(a.Body, "public-pool") {
+			if a.Title == "" || strings.Contains(a.Title, "Grumpy") || a.By != "Grumpy" || a.Miner != "gm" || strings.Contains(a.Body, testPayoutAddr) || strings.Contains(a.Body, "public-pool") {
 				t.Fatalf("audit entry %+v", a)
 			}
 		}

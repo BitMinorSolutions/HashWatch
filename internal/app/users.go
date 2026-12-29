@@ -228,8 +228,14 @@ func (s *Server) auditUser(r *http.Request, minerID, what string) {
 		var snap = s.Poll.Latest(minerID)
 		name = displayMinerName(m, snap)
 	}
+	title := what
+	if title != "" {
+		r := []rune(title)
+		title = strings.ToUpper(string(r[0])) + string(r[1:])
+	}
+	// The acting user is carried only in By; the UI shows it as a separate chip.
 	s.Alerts.Log(Alert{Kind: "user", Level: "info", Miner: minerID, MinerName: name, By: u.Name,
-		Title: u.Name + " " + what, Body: u.Name + " " + what + " on " + name + "."})
+		Title: title, Body: title + " on " + name + "."})
 }
 
 // ---------------- owner: manage accounts ----------------
