@@ -1534,8 +1534,17 @@ function updateBadgesSheet() {
   const sm = (st.summaries || [])[0];
   if ($("#sumList")) {
     const td = st.today;
-    const todayHTML = td && td.date ? `<div class="sum" id="sumToday">${ic("calendar-clock", "sm t3")}<span title="${esc(recordText(td, "today"))}"><b>Today</b> · ${esc(recordText(td, "today"))}</span></div>` : "";
-    const previousHTML = sm ? `<div class="sum">${ic("calendar-clock", "sm t3")}<span><b>${sm.kind === "weekly" ? "Last week" : "Yesterday"}</b> · ${fmt(sm.avg_ths, 2)} TH/s avg · ${fmt(sm.uptime_pct, 1)}% online · ${esc(recordText(sm, sm.kind === "weekly" ? "week" : "yesterday"))} · ${big(sm.hashes)} tickets${sm.blocks ? ` · <b style="color:var(--accent)">${sm.blocks} block!</b>` : ""}</span></div>` : "";
+    const todayRecord = labeledRecordText(td);
+    const todayHTML = td && td.date ? `<div class="sum" id="sumToday">${ic("calendar-clock", "sm t3")}<span title="${esc(todayRecord)}">${sumSegments(["<b>Today</b>", esc(todayRecord)])}</span></div>` : "";
+    const previousParts = sm ? [
+      `<b>${sm.kind === "weekly" ? "Last week" : "Yesterday"}</b>`,
+      `${fmt(sm.avg_ths, 2)} TH/s avg`,
+      `${fmt(sm.uptime_pct, 1)}% online`,
+      esc(labeledRecordText(sm)),
+      `${big(sm.hashes)} tickets`
+    ] : [];
+    if (sm && sm.blocks) previousParts.push(`<b style="color:var(--accent)">${sm.blocks} block!</b>`);
+    const previousHTML = sm ? `<div class="sum" id="sumPrevious">${ic("calendar-clock", "sm t3")}<span>${sumSegments(previousParts)}</span></div>` : "";
     $("#sumList").innerHTML = todayHTML + previousHTML;
   }
   if ($("#streak")) $("#streak").innerHTML = st.streak_days ? `<span class="pill accent">${ic("flame", "sm")}${st.streak_days}-day streak</span>` : "";
@@ -1642,7 +1651,7 @@ const DASH = {
       <section class="card ps" id="secPools" style="--n:6">
         <div class="ch"><h2>${v3ic("share")}Pool &amp; shares</h2><div class="r" id="psAlive"></div></div>
         <div class="shstrip" id="psStrip"></div>
-        <div id="lcHealth" class="lc-health off"><i></i><span>Share health · waiting for pool data</span></div>
+        <div id="lcHealth" class="lc-health off" tabindex="0"><i></i><span>Share health · waiting for pool data</span></div>
         <div class="pbody">
           <div class="plx" id="psPools"></div>
           <div class="kv kfoot lc-kfoot" id="psFoot"></div>
@@ -2231,6 +2240,15 @@ function recordText(d, period = "today") {
   if (period === "week") return "No new record this week";
   if (period === "24h") return "No new record in the last 24 hours";
   return "No new record today";
+}
+// The row label already names the period in the Today / Yesterday summary.
+function labeledRecordText(d) {
+  const text = recordText(d);
+  return text === "No new record today" ? "No new record" : text;
+}
+// Keep each separator attached to the preceding segment; wrap only after it.
+function sumSegments(parts) {
+  return parts.map(part => '<span class="sum-seg">' + part + '</span>').join("\u00a0· ");
 }
 function shareDiff(v, d = 2) { return isNum(v) && +v > 0 ? si(v, d) : "—"; }
 function displayAlertBody(a) {
@@ -3124,22 +3142,30 @@ function lcHealthLine(off) {
     } else {
       cls = "ok";
       txt = 'Pool credited <b>' + p + '</b> of submitted work';
-      tip = "Work the pool credited compared with the work your miner submitted";
       if (h.source === "since_boot") {
-        tip += ", since the miner started.";
+        tip = "Work the pool credited compared with the work your miner submitted, since the miner started.";
         if (win.text) tip += " Rolling window: " + win.text + ".";
-      } else if (win.text) {
-        tip += ", over the " + win.text + ".";
+        tip += " Normal is 98–102%.";
+        if (!win.complete) tip += " Warnings wait for a full hour of data.";
+      } else if (win.complete) {
+        tip = "Work the pool credited vs. work your miner submitted over the last hour. Normal is 98–102%.";
       } else {
-        tip += ".";
+        const w = h.source ? h.h1 : { span_sec: h.window_sec };
+        const span = w && isNum(w.span_sec) ? Math.max(0, +w.span_sec) : 0;
+        const minutes = Math.floor(span / 60);
+        const fullAt = w && isNum(w.full_at) && +w.full_at > 0 ? +w.full_at * 1000 : Date.now() + Math.max(0, 3600 - span) * 1000;
+        const time = new Date(fullAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true }).replace(/[\u00a0\u202f]/g, " ");
+        tip = "Work the pool credited vs. work your miner submitted. Showing the last " + minutes + " min; a full 1-hour window is ready at " + time + ". Normal is 98–102%. Warnings wait for a full hour of data.";
       }
-      tip += " Normal is 98–102%.";
-      if (!win.complete) tip += " Warnings are held until a full hour of data is available.";
     }
   }
   line.className = "lc-health " + cls;
   line.innerHTML = '<i></i><span>' + txt + '</span>';
-  line.title = tip;
+  line.removeAttribute("title");
+  line.dataset.tip = tip;
+  if (tip) line.setAttribute("aria-describedby", "lcHealthTip");
+  else line.removeAttribute("aria-describedby");
+  lcSyncHealthTip(line);
 }
 
 // Closest-call meter scale (lottery/mining cleanup). The bar is a log scale of
@@ -4090,4 +4116,94 @@ LOTTO.update = function () {
   document.querySelectorAll("#lotGrid .lv[title]").forEach(el => el.setAttribute("aria-label", el.title));
   return result;
 };
+// Share health uses the app's dark .tip panel instead of a native browser tooltip.
+function lcSyncHealthTip(line) {
+  let box = document.getElementById("lcHealthTip");
+  const text = line && line.dataset.tip || "";
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "lcHealthTip";
+    box.className = "tip lc-health-tip";
+    box.setAttribute("role", "tooltip");
+    box.hidden = true;
+    document.body.appendChild(box);
+  }
+  if (box.textContent !== text) box.textContent = text;
+  if (!text || !line || !line.isConnected || !line.getClientRects().length) {
+    box.hidden = true;
+    return;
+  }
+  if (!box.hidden) {
+    const r = line.getBoundingClientRect();
+    if (r.bottom < 0 || r.top > innerHeight) { box.hidden = true; return; }
+    const b = box.getBoundingClientRect();
+    const left = Math.max(8, Math.min(innerWidth - b.width - 8, r.left));
+    let top = r.top - b.height - 8;
+    if (top < 8) top = r.bottom + 8;
+    box.style.left = left + "px";
+    box.style.top = Math.max(8, Math.min(innerHeight - b.height - 8, top)) + "px";
+  }
+}
+function lcHealthTipTarget(target) {
+  return target && target.closest ? target.closest("#lcHealth") : null;
+}
+function lcCloseHealthTip() {
+  const box = document.getElementById("lcHealthTip");
+  if (box) box.hidden = true;
+}
+function lcOpenHealthTip(line) {
+  if (!line || !line.dataset.tip) return;
+  lcSyncHealthTip(line);
+  document.getElementById("lcHealthTip").hidden = false;
+  lcSyncHealthTip(line);
+}
+document.addEventListener("pointerover", e => {
+  if (e.pointerType === "touch") return;
+  const line = lcHealthTipTarget(e.target);
+  if (line) lcOpenHealthTip(line);
+});
+document.addEventListener("pointermove", e => {
+  if (e.pointerType === "touch") return;
+  const line = lcHealthTipTarget(e.target);
+  const box = document.getElementById("lcHealthTip");
+  if (line && (!box || box.hidden) && !line.dataset.tipDismissed) lcOpenHealthTip(line);
+});
+document.addEventListener("pointerout", e => {
+  if (e.pointerType === "touch") return;
+  const line = lcHealthTipTarget(e.target);
+  if (line && lcHealthTipTarget(e.relatedTarget) !== line) {
+    delete line.dataset.tipDismissed;
+    if (document.activeElement !== line) lcCloseHealthTip();
+  }
+});
+document.addEventListener("focusin", e => {
+  const line = lcHealthTipTarget(e.target);
+  if (line) lcOpenHealthTip(line);
+});
+document.addEventListener("focusout", e => {
+  if (lcHealthTipTarget(e.target)) lcCloseHealthTip();
+});
+document.addEventListener("pointerdown", e => {
+  const line = lcHealthTipTarget(e.target);
+  if (e.pointerType === "touch" && line) {
+    const box = document.getElementById("lcHealthTip");
+    if (box && !box.hidden) lcCloseHealthTip(); else lcOpenHealthTip(line);
+  } else if (!line) lcCloseHealthTip();
+});
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape") return;
+  const box = document.getElementById("lcHealthTip");
+  if (box && !box.hidden) {
+    const line = document.getElementById("lcHealth");
+    if (line) line.dataset.tipDismissed = "1";
+    lcCloseHealthTip();
+  }
+});
+window.addEventListener("scroll", () => {
+  const box = document.getElementById("lcHealthTip");
+  if (box && !box.hidden) lcSyncHealthTip(document.getElementById("lcHealth"));
+}, true);
+window.addEventListener("resize", lcCloseHealthTip);
+window.addEventListener("hashchange", lcCloseHealthTip);
+
 })();

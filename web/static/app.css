@@ -838,6 +838,20 @@ body.sheet-open { overflow: hidden; }
 .bdg.got .bdg-ic { background: linear-gradient(180deg, #ffd27a, var(--accent)); color: var(--accent-ink); box-shadow: 0 6px 18px -6px rgba(245,165,36,.6); }
 .bdg-t { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; } .bdg-t b { font-size: 13.5px; font-weight: 600; } .bdg-t span { font-size: 12px; color: var(--t3); line-height: 1.4; }
 .bdg-bar { height: 4px; border-radius: 99px; background: var(--bg-4); margin-top: 6px; overflow: hidden; } .bdg-bar i { display: block; height: 100%; background: var(--t3); border-radius: inherit; }
+#sumList .sum > span { min-width: 0; }
+#sumList .sum-seg { white-space: nowrap; }
+.tip#lcHealthTip {
+  position: fixed; left: 0; top: 0; z-index: 100;
+  box-sizing: border-box; width: max-content; min-width: 0;
+  max-width: min(320px, calc(100vw - 16px));
+  padding: 8px 10px; border-radius: 8px;
+  background: #1b1f25; color: #f3f4f6;
+  font-family: inherit; font-size: 12px; font-weight: 400; line-height: 1.45;
+  white-space: normal; overflow-wrap: break-word; text-align: left;
+  opacity: 1; transform: none; transition: none; pointer-events: none;
+}
+.tip#lcHealthTip[hidden] { display: none; }
+.app #lcHealth:focus-visible { outline: 2px solid rgba(245,165,36,.65); outline-offset: 2px; border-radius: 3px; }
 .sum { display: flex; gap: 10px; align-items: flex-start; margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: var(--bg-3); font-size: 13px; color: var(--t2); line-height: 1.5; } .sum b { color: var(--t1); font-weight: 550; }
 #secBadges .sec-h .pill .i, .view-pill .i { width: 13px; height: 13px; }
 .acts-log { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); display: grid; gap: 8px; }

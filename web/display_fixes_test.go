@@ -32,7 +32,7 @@ func TestDisplayFixesFrontend(t *testing.T) {
 			}
 		}
 	}
-	test := "const assert = require('assert');\nconst S = {};\nconst line = {};\nconst $ = () => line;\nconst esc = s => String(s);\n" +
+	test := "const assert = require('assert');\nconst S = {};\nconst line = {dataset:{}, removeAttribute() {}, setAttribute() {}}; const lcSyncHealthTip = () => {};\nconst $ = () => line;\nconst esc = s => String(s);\n" +
 		strings.Join(deps, "\n") + "\n" +
 		extract("function si(", "function rel(") +
 		extract("/* ---------- display fixes: daily records", "/* ---------------- alerts ---------------- */") + "\n" +
@@ -43,6 +43,9 @@ assert.equal(recordText({best_share:null, no_new_record:true}), "No new record t
 assert.equal(recordText({best_share:0}), "No new record today");
 assert.equal(recordText({best_share:0}, "yesterday"), "No new record yesterday");
 assert.equal(recordText({best_share:1.89e8}), "best share 189M");
+assert.equal(labeledRecordText({best_share:null, no_new_record:true}), "No new record");
+assert.equal(labeledRecordText({best_share:1.89e8}), "best share 189M");
+assert.equal(sumSegments(["<b>Yesterday</b>", "No new record", "400P tickets"]), '<span class="sum-seg"><b>Yesterday</b></span>\u00a0· <span class="sum-seg">No new record</span>\u00a0· <span class="sum-seg">400P tickets</span>');
 assert.equal(shareDiff(0), "—");
 assert.equal(shareDiff(null), "—");
 assert.equal(shareDiff(2e9), "2.00G");
@@ -50,20 +53,18 @@ assert.equal(displayAlertBody({kind:"summary", title:"Yesterday on Nano", body:"
 assert.equal(displayAlertBody({kind:"summary", title:"Yesterday on Nano", body:"best share 189M · 3 tickets."}), "best share 189M · 3 tickets.");
 
 const fullAt = Date.UTC(2026, 11, 30, 2, 23) / 1000; // 9:23 PM ET
-const set = h => { S.lot = {stats:{share_health:h}}; lcHealthLine(false); return line.title; };
+const set = h => { S.lot = {stats:{share_health:h}}; lcHealthLine(false); return line.dataset.tip; };
 let tip = set({available:true, status:"ok", h1:{ratio:1, samples:16, span_sec:480, complete:false, full_at:fullAt}, since_boot:{ratio:1}});
-assert.ok(tip.includes("last 8 min · full hour at 9:23 PM"), tip);
-assert.ok(tip.includes("Warnings are held until a full hour"), tip);
-assert.ok(!tip.includes("last 1h"), tip);
+assert.equal(tip, "Work the pool credited vs. work your miner submitted. Showing the last 8 min; a full 1-hour window is ready at 9:23 PM. Normal is 98–102%. Warnings wait for a full hour of data.");
+assert.equal(line.title, undefined);
 
 tip = set({available:true, status:"ok", h1:{ratio:0, samples:0, span_sec:0, complete:false, full_at:fullAt}, since_boot:{ratio:1, span_sec:90000}});
 assert.ok(tip.includes("since the miner started"), tip);
 assert.ok(tip.includes("under a minute of data"), tip);
-assert.ok(tip.includes("Warnings are held until a full hour"), tip);
+assert.ok(tip.includes("Warnings wait for a full hour of data."), tip);
 
 tip = set({available:true, status:"ok", h1:{ratio:1, samples:120, span_sec:3600, complete:true}, since_boot:{ratio:1}});
-assert.ok(tip.includes("over the last 1h."), tip);
-assert.ok(!tip.includes("Warnings are held"), tip);
+assert.equal(tip, "Work the pool credited vs. work your miner submitted over the last hour. Normal is 98–102%.");
 
 const dayWindow = lcHealthWindow({span_sec:5*3600+30*60, complete:false, full_at:fullAt}, 86400);
 assert.equal(dayWindow.text, "last 5h 30 min · full 24h at Dec 29, 9:23 PM");
