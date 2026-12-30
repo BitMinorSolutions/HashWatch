@@ -561,27 +561,23 @@
     const stale = !off && sh.stale != null ? +sh.stale : 0;
     const blocksFound = !off && sh.blocks_found != null ? +sh.blocks_found : 0;
 
-    // Same difficulty-weighted work ratio as the share-health details:
-    // last hour when available, otherwise since the miner restarted.
+    // Same difficulty-weighted hourly work ratio as the share-health check.
     const shHealth = stats && stats.share_health ? stats.share_health : null;
-    let credited = null, creditedWindow = "";
-    if (!off && shHealth) {
-      const positive = v => v != null && Number.isFinite(+v) && +v > 0;
-      if (positive(shHealth.credited_pct)) {
-        credited = +shHealth.credited_pct;
-      } else if (shHealth.available) {
-        const h1 = shHealth.h1, boot = shHealth.since_boot;
-        const recent = h1 && h1.samples > 0 && positive(h1.ratio);
-        const w = recent ? h1 : boot;
-        if (w && positive(w.ratio)) {
-          credited = +w.ratio * 100;
-          creditedWindow = recent
-            ? (h1.complete ? "last hour" : "last " + Math.max(1, Math.round((+h1.span_sec || 0) / 60)) + " min")
-            : "since restart";
-        }
+    let credited = null, creditedSinceRestart = null;
+    if (!off && shHealth && shHealth.available) {
+      const h1 = shHealth.h1, boot = shHealth.since_boot;
+      const finite = v => v != null && Number.isFinite(+v) && +v >= 0;
+      if (h1 && h1.samples > 0 && finite(h1.ratio) &&
+          (h1.expected_diff != null ? +h1.expected_diff > 0 : +h1.ratio > 0)) {
+        credited = +h1.ratio * 100;
+      }
+      if (boot && finite(boot.ratio) &&
+          (boot.expected_diff != null ? +boot.expected_diff > 0 : +boot.ratio > 0)) {
+        creditedSinceRestart = +boot.ratio * 100;
       }
     }
-    const creditedWarn = !off && !!(shHealth && (shHealth.warn || shHealth.status === "warn"));
+    const creditedWarn = !off && !!(shHealth && !shHealth.warming_up &&
+      (shHealth.status === "warn" || (shHealth.status == null && shHealth.warn)));
 
     const secs = uptimeSeconds();
     const actualPace = pace && isFinite(pace.actual_per_min)
@@ -597,7 +593,9 @@
     const lifetimeHashesVal = stats
       ? (+stats.lifetime_hashes || (+stats.tickets_all || 0) + (+stats.estimated_hashes || 0))
       : 0;
-    const sharesAllVal = stats && stats.shares_all != null ? +stats.shares_all : accepted;
+    // Derive from exactly the lifetime hashes shown in the headline, including
+    // the flagged estimate for monitoring gaps. Never display the raw counter.
+    const sharesAllVal = lifetimeHashesVal / (8192 * 4294967296);
     const estDays = stats && stats.estimated_days ? +stats.estimated_days : 0;
     const sinceLabel = stats ? fmtSinceDate(stats.lifetime_since, stats.first_seen) : "start";
 
@@ -645,7 +643,7 @@
       maxC, avgC, targetC, boardC, outletC, chips, hotIdx,
       watts, volts, mpo, effJ, ghw, fanRpm, fanPct, fanMode, upHuman,
       pools, aliveCount, activePool, poolLabel, diff, accepted, rejected, stale, blocksFound,
-      credited, creditedWindow, creditedWarn, actualPace, expectedPace, paceStatus,
+      credited, creditedSinceRestart, creditedWarn, actualPace, expectedPace, paceStatus,
       lifetimeHashesVal, sharesAllVal, estDays, sinceLabel,
       oneInDay, chanceDay, chanceYear, yearsPerBlock, bestToday, bestShare, blockTarget,
       tixToday, earnedOneIn, prizeUsd, subsidyBtc, feesBtc, btcPrice, leaderboard: ranked,
@@ -768,7 +766,7 @@
 
     const totalShares = s.accepted + s.stale + s.rejected;
     const acceptPct = totalShares > 0 ? (s.accepted / totalShares) * 100 : 100;
-    const creditedLow = s.creditedWarn || (s.credited != null && s.credited > 0 && s.credited < 98);
+    const creditedLow = s.creditedWarn;
     const paceLagging = s.paceStatus === "lagging";
 
     if (s.off || s.aliveCount === 0) {
@@ -787,19 +785,25 @@
     const credCls = creditedLow ? " warn" : "";
     // Never substitute a raw share-count ratio for difficulty-weighted work.
     const credTxt = s.credited != null ? s.credited.toFixed(2) + "%" : "—";
-    const credTip = s.credited != null
-      ? "Difficulty the pool credited ÷ work the miner did" + (s.creditedWindow ? " · " + s.creditedWindow : "") + "."
-      : "The miner has not reported enough work data to calculate credited work.";
+    const credRule = " The first 15 minutes after HashWatch or the miner restarts are left out. " +
+      "A warning needs a full hour below 98%, with both halves of that hour below 98%.";
+    const credTip = (s.credited != null
+      ? "Difficulty the pool credited ÷ work the miner did over the last hour."
+      : "Not enough data yet to calculate the work credited over the last hour.") + credRule;
+    const credSub = (s.creditedSinceRestart != null ? s.creditedSinceRestart.toFixed(2) + "%" : "—") + " since restart";
     const hashesPerShare = fmtCompactDiff(s.diff * 4294967296);
     const paceTip = "Expected = hashrate ÷ (pool difficulty × 2³²), per minute. Pool difficulty " +
       Math.round(s.diff).toLocaleString("en-US") + " (1 share ≈ " + hashesPerShare + " hashes).";
 
     const est = s.estDays > 0;
     const exactHashes = s.lifetimeHashesVal > 0 ? Math.round(s.lifetimeHashesVal).toLocaleString("en-US") : "0";
-    const lifeTip = exactHashes + " hashes. Miners kept hashing during Pi outages and pool-change restarts (Dec 4–14 and Dec 19–26). Those " +
-      s.estDays + " days are estimated from average hashrate and don't count as offline.";
+    const lifeTip = "Lifetime shares = " + exactHashes + " lifetime hashes ÷ (8,192 × 2³²). " +
+      "This converts all lifetime work into shares at today's share size (8,192), because earlier pools used smaller shares." +
+      (est ? " Miners kept hashing while HashWatch was offline (Dec 4–14 and Dec 19–26). Those " +
+      s.estDays + " days are estimated from the average hashrate, and that estimate is included in both numbers." : "");
     const lifeVal = s.lifetimeHashesVal > 0 ? ((est ? "≈" : "") + lifetimeHashes(s.lifetimeHashesVal) + " hashes") : "—";
-    const lifeSub = fmtCompactCount(s.sharesAllVal) + " shares since " + escHtml(s.sinceLabel) +
+    const lifeSub = (s.lifetimeHashesVal > 0 ? "≈" + fmtCompactCount(s.sharesAllVal) : "—") +
+      " shares (at today's share size) since " + escHtml(s.sinceLabel) +
       (est ? ' · <span class="lr-dotted" tabindex="0" data-lr-tip="' + escHtml(lifeTip) + '">' + s.estDays + ' days estimated</span>' : "");
 
     const rowsEl = document.getElementById("lrMpRows");
@@ -810,14 +814,14 @@
           '<div class="lr-row-v">' + Math.round(s.accepted).toLocaleString("en-US") + '</div>' +
         '</div>' +
         '<div class="lr-row" tabindex="0" data-lr-tip="' + escHtml(credTip) + '">' +
-          '<div class="lr-row-l"><span class="lr-row-k">Pool credited</span><span class="lr-row-s">share of your work the pool accepted</span></div>' +
+          '<div class="lr-row-l"><span class="lr-row-k">Pool credited · last hour</span><span class="lr-row-s">' + escHtml(credSub) + '</span></div>' +
           '<div class="lr-row-v' + credCls + '">' + escHtml(credTxt) + '</div>' +
         '</div>' +
         '<div class="lr-row" tabindex="0" data-lr-tip="' + escHtml(paceTip) + '">' +
           '<div class="lr-row-l"><span class="lr-row-k">On pace</span><span class="lr-row-s">' + s.actualPace.toFixed(1) + ' shares/min · expected ' + s.expectedPace.toFixed(1) + '</span></div>' +
           '<div class="lr-row-v' + paceState.cls + '">' + paceState.txt + '</div>' +
         '</div>' +
-        '<div class="lr-row">' +
+        '<div class="lr-row" tabindex="0" data-lr-tip="' + escHtml(lifeTip) + '">' +
           '<div class="lr-row-l"><span class="lr-row-k">Lifetime</span><span class="lr-row-s">' + lifeSub + '</span></div>' +
           '<div class="lr-row-v">' + escHtml(lifeVal) + '</div>' +
         '</div>';
