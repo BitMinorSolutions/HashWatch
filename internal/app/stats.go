@@ -40,14 +40,15 @@ type ShareRec struct {
 
 // DayRec is one local calendar day.
 type DayRec struct {
-	Date      string  `json:"date"` // 2006-01-02, local time
-	Hashes    float64 `json:"hashes"`
-	OnlineSec float64 `json:"online_sec"`
-	SeenSec   float64 `json:"seen_sec"` // time HashWatch was watching (online or not)
-	Expected  float64 `json:"expected"` // sum of λ (expected blocks) for the day
-	BestShare float64 `json:"best_share"`
-	Shares    int64   `json:"shares,omitempty"`
-	Blocks    int     `json:"blocks"`
+	Date       string  `json:"date"` // 2006-01-02, local time
+	Hashes     float64 `json:"hashes"`
+	OnlineSec  float64 `json:"online_sec"`
+	SeenSec    float64 `json:"seen_sec"` // time HashWatch was watching (online or not)
+	Expected   float64 `json:"expected"` // sum of λ (expected blocks) for the day
+	BestShare  float64 `json:"best_share"`
+	Shares     int64   `json:"shares,omitempty"`
+	Blocks     int     `json:"blocks"`
+	OfflineSec float64 `json:"offline_sec,omitempty"` // seconds the miner was offline or unreachable today
 }
 
 type Summary struct {
@@ -98,6 +99,21 @@ type MinerStats struct {
 	LastAccepted     float64          `json:"last_accepted,omitempty"`
 	HaveAccepted     bool             `json:"have_accepted,omitempty"`
 	Highlights       []Highlight      `json:"highlights,omitempty"`
+
+	// Counter tracking (lottery cleanup): the miner's own running totals.
+	HaveGood     bool           `json:"have_good,omitempty"`
+	LastGoodPoll int64          `json:"last_good_poll,omitempty"`
+	LastTotalMH  float64        `json:"last_total_mh,omitempty"`
+	HaveTotalMH  bool           `json:"have_total_mh,omitempty"`
+	LastBestRead float64        `json:"last_best_read,omitempty"`
+	HaveBestRead bool           `json:"have_best_read,omitempty"`
+	LastPollAt   int64          `json:"last_poll_at,omitempty"`
+	LastPollOK   bool           `json:"last_poll_ok,omitempty"`
+	Health       []HealthSample `json:"health,omitempty"`
+	OutageFrom   int64          `json:"outage_from,omitempty"`
+	OutageMH     float64        `json:"outage_mh,omitempty"`
+	OutageHaveMH bool           `json:"outage_have_mh,omitempty"`
+	LastRateHs   float64        `json:"last_rate_hs,omitempty"`
 }
 
 const (
@@ -243,59 +259,105 @@ func (s *Stats) observeLocked(ms *MinerStats, id, name string, snap *model.Snaps
 		p.alerts = append(p.alerts, s.rollover(ms, base, now, fun)...)
 	}
 	d := ms.day(date)
-	dt := 0.0
+	rawGap := 0.0 // seconds since the previous poll, however long
 	if ms.LastPoll > 0 {
-		dt = float64(now.Unix() - ms.LastPoll)
-		if dt < 0 || dt > maxGap {
-			dt = 0
+		rawGap = float64(now.Unix() - ms.LastPoll)
+		if rawGap < 0 {
+			rawGap = 0
 		}
+	}
+	dt := rawGap
+	if dt > maxGap {
+		dt = 0
 	}
 	ms.LastPoll = now.Unix()
 	d.SeenSec += dt
+	restarted := false
+	if snap != nil && snap.OK {
+		goodGap := 0.0
+		if ms.LastGoodPoll > 0 {
+			goodGap = math.Max(0, float64(now.Unix()-ms.LastGoodPoll))
+		}
+		restarted = restartedSince(ms, snap, goodGap)
+	}
+	ms.trackDowntime(snap, now, restarted)
 	if snap == nil || !snap.OK {
 		return p
 	}
-	// Tickets: hashes tried = hashrate × time.
-	h := hashrateHs(snap)
-	if dt > 0 && h > 0 {
-		hashes := h * dt
-		d.Hashes += hashes
-		d.OnlineSec += dt
-		ms.TicketsAll += hashes
-		if net.Difficulty > 0 {
-			lam := lottery.Lambda(h, net.Difficulty, dt)
-			d.Expected += lam
-			ms.ExpectedAll += lam
-		}
+	goodGap := 0.0
+	if ms.LastGoodPoll > 0 {
+		goodGap = math.Max(0, float64(now.Unix()-ms.LastGoodPoll))
 	}
+	firstGood := !ms.HaveGood
+	// Tickets: deltas of the miner's own Total MH counter (see lottery_cleanup.go).
+	s.countWork(ms, snap, now, goodGap, restarted, net.Difficulty)
+	ms.sampleHealth(snap, now, restarted)
 	// A miner restart resets its session best share.
+	if restarted {
+		ms.SessionBest = 0
+	}
 	if up := snap.Uptime.Seconds; up > 0 {
-		if ms.LastUptime > 0 && up+30 < ms.LastUptime {
-			ms.SessionBest = 0
-		}
 		ms.LastUptime = up
 	}
+	bootToday := snap.Uptime.Seconds > 0 && snap.Uptime.Seconds <= int64(now.Sub(localMidnight(now)).Seconds())+int64(uptimeSlack)
 	if acc, ok := fnum(snap.Shares.Accepted); ok {
-		if ms.HaveAccepted && acc > ms.LastAccepted {
+		switch {
+		case !ms.HaveAccepted:
+		case restarted || acc < ms.LastAccepted:
+			// New session: the counter restarted at 0, so all of it is new.
+			// Shares found before the first poll after the reboot are included.
+			if bootToday {
+				d.Shares += int64(acc)
+			} else if ms.LastGoodPoll > 0 {
+				// Booted before midnight: only the part since midnight is today's.
+				up := float64(snap.Uptime.Seconds)
+				since := now.Sub(localMidnight(now)).Seconds()
+				if up > 0 && since < up {
+					d.Shares += int64(math.Round(acc * since / up))
+				}
+			}
+		case acc > ms.LastAccepted:
 			d.Shares += int64(acc - ms.LastAccepted)
 		}
 		ms.LastAccepted, ms.HaveAccepted = acc, true
+	}
+	prevToday := d.BestShare
+	if b, ok := fnum(snap.Shares.BestShare); ok {
+		// Daily best: any rise of the session best share counts, and after a
+		// reboot today the new session's best share is entirely from today.
+		switch {
+		case restarted:
+			if bootToday && b > d.BestShare {
+				d.BestShare = b
+			}
+		case ms.HaveBestRead && b > ms.LastBestRead:
+			if b > d.BestShare {
+				d.BestShare = b
+			}
+		case firstGood && bootToday:
+			if b > d.BestShare {
+				d.BestShare = b
+			}
+		}
+		ms.LastBestRead, ms.HaveBestRead = b, true
 	}
 	if b, ok := fnum(snap.Shares.BestShare); ok && b > ms.SessionBest {
 		prevPB := 0.0
 		if len(ms.Leaderboard) > 0 {
 			prevPB = ms.Leaderboard[0].Diff
 		}
-		prevToday := d.BestShare
 		first := ms.SessionBest == 0 // first reading after start-up / a miner restart: not a fresh find
 		ms.SessionBest = b
 		ms.addShare(ShareRec{Diff: b, T: now.Unix(), NetDiff: net.Difficulty})
-		if b > d.BestShare {
-			d.BestShare = b
-		}
 		pct := ""
 		if net.Difficulty > 0 {
 			pct = fmt.Sprintf(" That's %s of a block.", pctText(lottery.Closeness(b, net.Difficulty)))
+		}
+		nearMiss := func() {
+			al := base
+			al.Kind, al.Level, al.Title = "nearmiss", "good", "Near miss!"
+			al.Body = fmt.Sprintf("%s found a share of difficulty %s, above your %s threshold.%s", name, siDiff(b), siDiff(fun.NearMissDiff), pct)
+			p.alerts = append(p.alerts, al)
 		}
 		switch {
 		case b > prevPB && prevPB > 0:
@@ -309,13 +371,15 @@ func (s *Stats) observeLocked(ms *MinerStats, id, name string, snap *model.Snaps
 		case !first && b > prevToday && prevToday > 0:
 			ms.addHighlight(Highlight{Kind: "best_today", Title: "New best today: " + siDiff(b), Value: b, T: now.Unix()})
 			p.events = append(p.events, "best_today")
+			// A new best today can also be above the near-miss threshold: fire both.
+			if fun.NearMissDiff > 0 && b >= fun.NearMissDiff {
+				nearMiss()
+			}
 		case !first && fun.NearMissDiff > 0 && b >= fun.NearMissDiff:
-			al := base
-			al.Kind, al.Level, al.Title = "nearmiss", "good", "Near miss!"
-			al.Body = fmt.Sprintf("%s found a share of difficulty %s, above your %s threshold.%s", name, siDiff(b), siDiff(fun.NearMissDiff), pct)
-			p.alerts = append(p.alerts, al)
+			nearMiss()
 		}
 	}
+	ms.HaveGood, ms.LastGoodPoll = true, now.Unix()
 	// Found blocks.
 	if v, ok := fnum(snap.Shares.FoundBlocks); ok {
 		if ms.HaveFound && v > ms.FoundCounter {
@@ -576,6 +640,10 @@ type StatsView struct {
 	FirstSeen   int64       `json:"first_seen"`
 	Highlights  []Highlight `json:"highlights,omitempty"`
 	Milestones  []Badge     `json:"milestones,omitempty"`
+
+	OddsEarned OddsEarned    `json:"odds_earned_today"`
+	Health     ShareHealth   `json:"share_health"`
+	Downtime   DowntimeToday `json:"downtime_today"`
 }
 
 func (s *Stats) View(id string, net netdata.Snapshot) StatsView {
@@ -597,6 +665,21 @@ func (s *Stats) View(id string, net netdata.Snapshot) StatsView {
 		v.TodayUpPct = math.Min(100, v.Today.OnlineSec/v.Today.SeenSec*100)
 	}
 	v.Streak = ms.Streak(now)
+	v.OddsEarned = OddsEarned{HashesToday: v.TicketsDay, ExpectedToday: v.ExpectedDay}
+	if v.ExpectedDay > 0 {
+		v.OddsEarned.ChanceToday = -math.Expm1(-v.ExpectedDay)
+		v.OddsEarned.OneIn = lottery.OneIn(v.OddsEarned.ChanceToday)
+	}
+	v.Health = healthView(ms, now)
+	v.Downtime = DowntimeToday{OfflineSec: v.Today.OfflineSec + ms.openOutageSec(now)}
+	// OnlineSec can include an unreachable stretch that was later settled as
+	// downtime; leave that stretch out of the average.
+	if hashing := v.Today.OnlineSec - v.Today.OfflineSec; hashing > 0 {
+		v.Downtime.AvgHs = v.Today.Hashes / hashing
+	} else if v.Today.OnlineSec > 0 {
+		v.Downtime.AvgHs = v.Today.Hashes / v.Today.OnlineSec
+	}
+	v.Downtime.MissedHashes = v.Downtime.OfflineSec * v.Downtime.AvgHs
 	v.Milestones = recapMilestones(ms, v.Streak, net)
 	if !Optional.Badges { // OPTIONAL:badges — full badge board stays behind the switch
 		return v

@@ -101,6 +101,11 @@ type Shares struct {
 	// TotalMH is the miner's own running count of work since it started (cgminer
 	// summary "Total MH", in millions of hashes). It resets when the miner reboots.
 	TotalMH *float64 `json:"total_mh,omitempty"`
+	// Difficulty totals from summary: accepted, rejected (non-stale) and stale
+	// shares, each in difficulty-1 units. They reset when the miner reboots.
+	DiffAccepted *float64 `json:"diff_accepted,omitempty"`
+	DiffRejected *float64 `json:"diff_rejected,omitempty"`
+	DiffStale    *float64 `json:"diff_stale,omitempty"`
 }
 
 // PoolRelay describes a local translator proxy. It contains only sanitized
@@ -132,6 +137,10 @@ type Pool struct {
 	BlockHeight    int64    `json:"block_height"`
 	GetFailures    *float64 `json:"get_failures"`
 	RemoteFailures *float64 `json:"remote_failures"`
+	DiffAccepted   *float64 `json:"diff_accepted,omitempty"`
+	DiffRejected   *float64 `json:"diff_rejected,omitempty"`
+	DiffStale      *float64 `json:"diff_stale,omitempty"`
+	Diff1Shares    *float64 `json:"diff1_shares,omitempty"`
 
 	Relay *PoolRelay `json:"relay,omitempty"`
 }

@@ -216,7 +216,8 @@ func Build(s *model.Snapshot, summary, version, pools, devs, stats map[string]an
 		RejectPct: m("Pool Rejected%"), StalePct: m("Pool Stale%"), DeviceHWPct: m("Device Hardware%"), DHPct: f("DH"),
 		BestShare: m("Best Share"), Utility: m("Utility"), Getworks: m("Getworks"), GetFailures: m("Get Failures"),
 		RemoteFailures: m("Remote Failures"), FoundBlocks: m("Found Blocks"), NetworkBlocks: m("Network Blocks"),
-		TotalMH: m("Total MH")}
+		TotalMH: m("Total MH"), DiffAccepted: m("Difficulty Accepted"), DiffRejected: m("Difficulty Rejected"),
+		DiffStale: m("Difficulty Stale")}
 
 	s.Temps = model.Temps{Ambient: f("Temp"), Outlet: f("OTemp"), Avg: f("TAvg"), Max: f("TMax"), Target: f("TarT")}
 	if s.Temps.Max == nil {
@@ -252,7 +253,9 @@ func Build(s *model.Snapshot, summary, version, pools, devs, stats map[string]an
 			StratumActive: str(p["Stratum Active"]) == "true", Accepted: num(p["Accepted"]), Rejected: num(p["Rejected"]),
 			Stale: num(p["Stale"]), RejectPct: num(p["Pool Rejected%"]), StalePct: num(p["Pool Stale%"]), Difficulty: diff,
 			LastShareDiff: nilIfZero(last), WorkDifficulty: work,
-			BestShare: num(p["Best Share"]), GetFailures: num(p["Get Failures"]), RemoteFailures: num(p["Remote Failures"])}
+			BestShare: num(p["Best Share"]), GetFailures: num(p["Get Failures"]), RemoteFailures: num(p["Remote Failures"]),
+			DiffAccepted: num(p["Difficulty Accepted"]), DiffRejected: num(p["Difficulty Rejected"]),
+			DiffStale: num(p["Difficulty Stale"]), Diff1Shares: num(p["Diff1 Shares"])}
 		if x := num(p["POOL"]); x != nil {
 			pl.ID = int(*x)
 		}
