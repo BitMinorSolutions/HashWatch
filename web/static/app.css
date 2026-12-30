@@ -879,7 +879,7 @@ body.sheet-open { overflow: hidden; }
   -webkit-mask-size: 100% 100%; mask-size: 100% 100%; mix-blend-mode: plus-lighter; }
 @keyframes bcCoinIdle { 0%, 100% { transform: translateY(0) rotate(-3.5deg); } 50% { transform: translateY(-5px) rotate(3.5deg); } }
 @keyframes bcShine { 0%, 15% { background-position: 120% 0; } 50%, 100% { background-position: -20% 0; } }
-.bc-card h1 { margin: 6px 0 10px; font-size: 30px; font-weight: 700; letter-spacing: -.035em; color: #fff; }
+.bc-card h1 { margin: 6px 0 10px; font-size: 30px; font-weight: 700; letter-spacing: -.035em; color: #fff; text-wrap: balance; }
 .bc-card p { margin: 0 auto; color: rgba(255,240,215,.8); font-size: 15px; line-height: 1.55; max-width: 38ch; } .bc-card p b { color: #fff; }
 .bc-card .fine { margin-top: 12px; color: rgba(255,240,215,.5); font-size: 12.5px; }
 .bc-card { z-index: 2; }

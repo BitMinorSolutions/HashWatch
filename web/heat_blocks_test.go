@@ -48,16 +48,31 @@ let STATE;
 const uptimeSeconds=()=>6000, fmtSinceDate=()=>'', safePoolLabel=()=> 'pool';
 const insertRankedShare=list=>list;
 const verdicts={};
-const setVerdict=(id,level,text)=>{verdicts[id]=text};
+const verdictLevels={}; const setVerdict=(id,level,text)=>{verdicts[id]=text;verdictLevels[id]=level};
 const syncLotteryHeader=()=>{},positionMarker=()=>{},renderLotteryStubs=()=>{},fireNewBest=()=>{};
 `
 	checks := `
 const cases=SERVER_SHARES;
-for(const [i,expected] of ['No block yet · keep hashing','Block found! 1 block won','Block found! 2 blocks won'].entries()){
- STATE={workDiff:8192,bestShare:0,addedShares:[],live:{data:{ok:true,hashrate:{ths_hero:5},shares:cases[i]}}};
+const foundTime=new Date(2026,11,30,12,0,0).getTime()/1000;
+for(const [i,expected] of ['No block yet · keep hashing','Block found · Dec 30','Block found · 2 blocks won'].entries()){
+ STATE={minerId:'mine',workDiff:8192,bestShare:0,addedShares:[],live:{data:{ok:true,hashrate:{ths_hero:5},shares:cases[i]},
+  lottery:{stats:{blocks:i?[{t:foundTime,count:i}]:null},blocks:[{height:982342,time:foundTime}]}}};
  updateLottery(readLiveSnapshot());
  assert.equal(verdicts.lrLotVerdict,expected);
+ assert.equal(verdictLevels.lrLotVerdict,'ok');
 }
+STATE.live.data.shares=cases[1];
+STATE.live.lottery.stats.blocks=[{t:foundTime,count:1,height:982343}];
+updateLottery(readLiveSnapshot());
+assert.equal(verdicts.lrLotVerdict,'Block found · #982,343 · Dec 30');
+assert.equal(verdictLevels.lrLotVerdict,'ok');
+STATE.live.lottery.stats={blocks:null,badges:[{id:'first_block',earned:foundTime-86400}]};
+STATE.live.alerts=[{kind:'block',miner:'other',t:foundTime-2*86400},{kind:'block',miner:'mine',t:foundTime}];
+assert.equal(foundBlockLabel(1),'Block found · Dec 30');
+STATE.live.alerts=[{kind:'block',miner:'other',t:foundTime}];
+assert.equal(foundBlockLabel(1),'Block found · Dec 29');
+STATE.live.lottery.stats={blocks:null,badges:[]};
+assert.equal(foundBlockLabel(1),'Block found');
 STATE={workDiff:8192,bestShare:0,addedShares:[],live:{data:{ok:false,shares:cases[1]}}};
 assert.equal(readLiveSnapshot().blocksFound,0);
 const stops=[[50,'#93d8ff'],[60,'#5ddad2'],[70,'#44d594'],[78,'#cca920'],[85,'#d88e00'],[87,'#e07c2b'],[90,'#e65a5b']];
@@ -127,7 +142,7 @@ for(const c of bars.children){
 `
 	test := pre + extract("  function readLiveSnapshot()", "  function updateHero(s)") + "\n" +
 		extract("  /* Chip heat scale.", "  function updateHealth(s)") + "\n" +
-		extract("  function updateLottery(s)", "  // Smooth live Tickets today") + "\n" +
+		extract("  function foundBlockLabel(count)", "  // Smooth live Tickets today") + "\n" +
 		strings.ReplaceAll(checks, "SERVER_SHARES", string(payload))
 	cmd := exec.Command(node, "-")
 	cmd.Stdin = strings.NewReader(test)

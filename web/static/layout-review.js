@@ -1262,9 +1262,38 @@ function fromLch(v){
     }
   }
 
+  function foundBlockLabel(count) {
+    if (count > 1) return "Block found · " + count + " blocks won";
+    const live = STATE.live || {};
+    const stats = live.lottery && live.lottery.stats;
+    const validTime = t => t != null && Number.isFinite(+t) && +t > 0;
+    const latest = list => list.reduce((a, b) => (!a || +b.t >= +a.t ? b : a), null);
+    let found = null;
+    if (stats && Array.isArray(stats.blocks)) {
+      const blocks = stats.blocks.filter(b => b && validTime(b.t));
+      const matching = blocks.filter(b => +b.count === count);
+      found = latest(matching.length ? matching : blocks);
+    }
+    if (!found && STATE.minerId && Array.isArray(live.alerts)) {
+      found = latest(live.alerts.filter(a => a && a.kind === "block" && a.miner === STATE.minerId && validTime(a.t)));
+    }
+    if (!found && stats && Array.isArray(stats.badges)) {
+      const badge = stats.badges.find(b => b && b.id === "first_block" && validTime(b.earned));
+      if (badge) found = { t: badge.earned };
+    }
+    const parts = ["Block found"];
+    if (found) {
+      // Only use a height recorded with this miner's own find, never the current network tip.
+      const height = +found.height;
+      if (Number.isInteger(height) && height > 0) parts.push("#" + height.toLocaleString("en-US"));
+      parts.push(new Date(+found.t * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric" }));
+    }
+    return parts.join(" · ");
+  }
+
   function updateLottery(s) {
     if (s.blocksFound > 0) {
-      setVerdict("lrLotVerdict", "warn", "Block found! " + s.blocksFound + " block" + (s.blocksFound > 1 ? "s" : "") + " won");
+      setVerdict("lrLotVerdict", "ok", foundBlockLabel(s.blocksFound));
     } else if (s.off || s.thsHero <= 0) {
       setVerdict("lrLotVerdict", "warn", "Paused · not trying tickets right now");
     } else {
