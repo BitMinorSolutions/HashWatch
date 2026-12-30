@@ -1796,7 +1796,8 @@ const DASH = {
     if ($("#spTmp")) $("#spTmp").innerHTML = off ? "" : v3Spark(recent("tmax", secs), "#f08a3c", { target: tgtOf() });
 
     setV("vPow", off ? "—" : isNum(p.watts) ? fmt(p.watts, 0) : "—");
-    if ($("#vPowS")) $("#vPowS").innerHTML = off ? "—" : `<span class="mw-power-part"><b>${isNum(p.voltage_v) ? fmt(p.voltage_v, 2) + " V" : "—"}</b></span> <span class="mw-power-part">· MPO ${isNum(p.mpo_w) ? fmt(p.mpo_w, 0) + " W" : "—"}</span>`;
+    if ($("#vPowS")) $("#vPowS").innerHTML = off ? "—" : `<span class="mw-power-part"><b>${isNum(p.voltage_v) ? '<span class="mw-voltage-full">' + fmt(p.voltage_v, 2) + ' V</span><span class="mw-voltage-short">' + fmt(p.voltage_v, 0) + ' V</span>' : "—"}</b></span> <span class="mw-power-part">· MPO ${isNum(p.mpo_w) ? fmt(p.mpo_w, 0) + " W" : "—"}</span>`;
+    if ($("#vPowS")) $("#vPowS").title = off ? "" : (isNum(p.voltage_v) ? fmt(p.voltage_v, 2) + " V" : "—") + " · MPO " + (isNum(p.mpo_w) ? fmt(p.mpo_w, 0) + " W" : "—");
     if ($("#spPow")) $("#spPow").innerHTML = off ? "" : v3Spark(recent("w", secs), "#c9cdd4");
 
     setV("vEff", off ? "—" : isNum(eff) ? fmt(eff, 1) : "—");

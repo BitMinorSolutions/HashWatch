@@ -3039,3 +3039,129 @@ body[data-d] #usMenu .mh .am-t { flex: 1; min-width: 0; overflow-wrap: anywhere;
    grid-template-columns:repeat(7,auto); justify-content:space-between; column-gap:8px;
  }
 }
+
+/* ---------- Designer review: narrow desktop bottom row and Power subline ---------- */
+/* Let grid items shrink below their content width. Explicit minimums still win. */
+:where(.app) > :where(*) { min-width: 0; }
+:where(.app) :where(:is(
+  .shell, .miner-pick .m-ico, .icon-btn, .cols, .seg,
+  .seg.full, .list.two, .list.three, .chart-empty, .strip,
+  .notice .ic, .heat, .pool, .pool .pi, .device,
+  .device .unit, .ws-panel, .raw-table, .center, .choice .ch-ic,
+  .tabbar, .hero-range .seg, .set-ic, .facts, .rp-in,
+  .steps, .tg-ic, .cel-ic, .al-ic, .led-grid,
+  .dash > .stack, .hdr, .lot-grid, .lb li, .lb-r,
+  .blk-r, .badges, .bdg-ic, .acts-log, .acts-log > div,
+  .stack.two-up, .big-cel, .bc-ic, .dash-offline .off-ic, .kpi-row,
+  .mine-grid, .chart-card .seg, .app, .ib, .ib em,
+  .hero-side, .vitals, .tile, .time, .mbody,
+  .mstats, .mr, .lgrid, .bs, .bs i,
+  .nb, .tbody, .chips, .pbody, .pn,
+  .crow, .led, .lamp, .sw, .lotto,
+  .lotto > .lsub, .main, .miners, .cols2, .kv,
+  .shstrip, .ps .kv.kfoot, .lgrid > div, .cbars, .tfoot,
+  .user-av, .chk i, .acct-btn, .av, .lg-wrap,
+  .lg-in .eye, .us-main, .us-more, .pick .bx, .us-empty .ei,
+  .us-add > summary .pi, .us-grid, .pw-wrap .eye, #psPools .mw-pool-row
+) > *) { min-width: 0; }
+
+@media (min-width: 1280px) and (max-width: 1359.98px) {
+  .app[data-d="mac"] .main {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-template-areas:
+      "hero hero hero hero hero hero hero vit vit vit vit vit"
+      "mine mine mine mine mine mine lot lot lot lot lot lot"
+      "th th th th ps ps ps ps ctl ctl ctl ctl";
+  }
+
+  /* Keep the temperature chart readable by giving the chip summary the full width. */
+  .app[data-d="mac"] #secTemps .tbody {
+    grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr);
+    grid-template-rows: auto minmax(80px, 1fr) auto;
+    gap: 0 14px;
+  }
+  .app[data-d="mac"] #secTemps .tchart { grid-column: 1; grid-row: 1 / 3; }
+  .app[data-d="mac"] #chipWrap { display: contents; }
+  .app[data-d="mac"] #chipWrap > .chead { grid-column: 2; grid-row: 1; }
+  .app[data-d="mac"] #chipWrap > :is(.cbars, .v3-empty) { grid-column: 2; grid-row: 2; }
+  .app[data-d="mac"] #chipWrap > .csum {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+  .app[data-d="mac"] #thermFoot {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 8px;
+  }
+  .app[data-d="mac"] #thermFoot > span { flex: 0 0 auto; }
+
+  .app[data-d="mac"] #psStrip {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+  .app[data-d="mac"] .ps .kv.kfoot {
+    grid-template-columns: repeat(4, auto);
+    justify-content: space-between;
+    gap: 6px 8px;
+  }
+  .app[data-d="mac"] #psFoot > div > :is(span, b) {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: left;
+  }
+  .app[data-d="mac"] #psPools .pool {
+    gap: 6px;
+    grid-template-columns: 18px minmax(0, 1fr) auto auto auto;
+  }
+  .app[data-d="mac"] #psPools .pool .pn { width: 18px; }
+  .app[data-d="mac"] #psPools .pool .c { min-width: 0; }
+
+  /* The top bar also overflows at 1280. Hide the secondary miner IPs, as on smaller screens. */
+  .app[data-d="mac"] #topbar { gap: 10px; padding-left: 16px; padding-right: 16px; }
+  .app[data-d="mac"] #topbar .mc .ip { display: none; }
+  .app[data-d="mac"] #topbar .acts { flex: none; }
+
+  .app[data-d="mac"] #secControls > .ch { flex-wrap: wrap; gap: 4px 8px; }
+  .app[data-d="mac"] #ctlDev .dm-l {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .app[data-d="mac"] #ctlDev .drx { flex: none; white-space: nowrap; }
+}
+
+.app .vitals .mw-voltage-full { display: inline; }
+.app .vitals .mw-voltage-short { display: none; }
+
+@media (max-width: 1439.98px) {
+  .app .vitals .tile #vPowS {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    height: 16px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .app .vitals .tile #vPowS .mw-power-part {
+    display: inline;
+    max-width: none;
+    overflow: visible;
+  }
+  .app .vitals .mw-voltage-full { display: none; }
+  .app .vitals .mw-voltage-short { display: inline; }
+}
+
+/* Tighten the top bar slightly at the next widths without hiding miner IPs. */
+@media (min-width: 1360px) and (max-width: 1399.98px) {
+  .app[data-d="mac"] #topbar { gap: 10px; padding-left: 16px; padding-right: 16px; }
+}
