@@ -1,0 +1,1136 @@
+/* HashWatch Verdict-First Layout System (base: v0.9.16 / 47653f5)
+   Append after app.css. Activated when body has .lr-on (or unconditionally in production).
+   Strict 4-size type scale across all cards: 12px / 14px / 20px / 40px.
+   Strict 8px spacing rhythm (4px micro-gaps only). */
+
+/* ========== 0. Global safety, tokens & strict 4-size type scale ========== */
+body.lr-on {
+  --lr-sm: 12px;
+  --lr-md: 14px;
+  --lr-lg: 20px;
+  --lr-xl: 40px;
+  --lr-ok: #3ccf8e;
+  --lr-warn: #f0b44c;
+  --lr-bad: #f06363;
+  --lr-amber: #f5a524;
+}
+body.lr-on[data-d="windows"] { --lr-sm: 13px; }
+body.lr-on, body.lr-on .app { max-width: 100%; overflow-x: clip; }
+body.lr-on .app { font-variant-numeric: tabular-nums; }
+body.lr-on .app .main,
+body.lr-on .app .main > *,
+body.lr-on .app .lr-col,
+body.lr-on .app .lr-col > *,
+body.lr-on .app .card,
+body.lr-on .app .card > *,
+body.lr-on .app .top > *,
+body.lr-on .app .ch > *,
+body.lr-on .app .crow > * { min-width: 0; }
+
+/* ========== 0b. Dark App Tooltip & Popovers ========== */
+.lr-tip {
+  position: fixed; z-index: 10020; pointer-events: none;
+  background: #1b1f25; color: #f3f4f6;
+  border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 8px;
+  padding: 8px 12px; font-size: var(--lr-sm); line-height: 1.45; max-width: 320px;
+  box-shadow: 0 12px 32px -6px rgba(0, 0, 0, 0.78);
+  opacity: 0; transform: translateY(3px); transition: opacity 0.12s ease, transform 0.12s ease;
+  white-space: normal; word-wrap: break-word;
+}
+.lr-tip.on { opacity: 1; transform: translateY(0); }
+
+.lr-pop {
+  position: fixed; z-index: 10015;
+  background: #1b1f25; color: #f3f4f6;
+  border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 10px;
+  padding: 12px 14px; font-size: var(--lr-sm); line-height: 1.45;
+  width: 280px; max-width: calc(100vw - 24px);
+  box-shadow: 0 16px 40px -8px rgba(0, 0, 0, 0.85);
+  display: none;
+}
+.lr-pop.on { display: block; }
+.lr-pop-t { font-size: var(--lr-md); font-weight: 600; color: var(--t1); margin-bottom: 6px; }
+.lr-pop-p { font-size: var(--lr-sm); color: var(--t2); margin: 4px 0 0; }
+.lr-pop-p strong { color: var(--t1); font-weight: 600; }
+.lr-pop-kv { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-top: 1px solid rgba(255,255,255,0.06); font-size: var(--lr-sm); }
+.lr-pop-kv:first-of-type { margin-top: 6px; }
+.lr-pop-kv span { color: var(--t3); }
+.lr-pop-kv b { color: var(--t1); font-weight: 600; text-align: right; }
+
+/* ========== 1. Unified Card Shell, Header, Verdict & Row Pattern ========== */
+body.lr-on .app .card {
+  background: var(--s1); border: 1px solid var(--line); border-radius: 14px;
+  padding: 16px; display: flex; flex-direction: column; gap: 12px; min-height: 0;
+}
+body.lr-on .app .ch {
+  height: 24px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none;
+}
+body.lr-on .app .ch h2 {
+  display: flex; align-items: center; gap: 8px;
+  font-size: var(--lr-md); font-weight: 600; letter-spacing: -0.01em; color: var(--t1);
+  white-space: nowrap; flex: none; margin: 0;
+}
+body.lr-on .app .ch h2 svg.i { width: 15px; height: 15px; color: var(--t2); flex: none; }
+body.lr-on .app .hero .lr-hero-ch h2 svg.i { color: var(--a); }
+body.lr-on .app .ch .r {
+  display: flex; align-items: center; justify-content: flex-end; gap: 8px;
+  min-width: 0; white-space: nowrap; overflow: hidden; font-size: var(--lr-sm); color: var(--t3);
+}
+
+/* Verdict strip: right under header, before any numbers */
+.lr-verdict {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 12px; border-radius: 8px;
+  font-size: var(--lr-md); font-weight: 500; line-height: 1.3; color: var(--t1);
+  background: rgba(60, 207, 142, 0.06);
+  border: 1px solid rgba(60, 207, 142, 0.16);
+  flex: none;
+}
+.lr-verdict .lr-vdot {
+  width: 8px; height: 8px; border-radius: 50%; flex: none;
+  background: var(--lr-ok);
+  box-shadow: 0 0 0 3px rgba(60, 207, 142, 0.16);
+}
+.lr-verdict.warn {
+  background: rgba(240, 180, 76, 0.10);
+  border-color: rgba(240, 180, 76, 0.30);
+}
+.lr-verdict.warn .lr-vdot {
+  background: var(--lr-warn);
+  box-shadow: 0 0 0 3px rgba(240, 180, 76, 0.20);
+}
+.lr-verdict.bad {
+  background: rgba(240, 99, 99, 0.12);
+  border-color: rgba(240, 99, 99, 0.34);
+}
+.lr-verdict.bad .lr-vdot {
+  background: var(--lr-bad);
+  box-shadow: 0 0 0 3px rgba(240, 99, 99, 0.22);
+}
+.lr-verdict .lr-vtxt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Consistent key-number row pattern */
+.lr-rows { display: flex; flex-direction: column; flex: 1 1 auto; justify-content: center; }
+.lr-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 8px 0; border-top: 1px solid rgba(255, 255, 255, 0.06);
+  min-height: 0;
+}
+.lr-row:first-child { border-top: 0; padding-top: 2px; }
+.lr-row:last-child { padding-bottom: 2px; }
+.lr-row-l { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.lr-row-k { font-size: var(--lr-md); font-weight: 500; color: var(--t1); line-height: 1.25; }
+.lr-row-s { font-size: var(--lr-sm); font-weight: 400; color: var(--t3); line-height: 1.3; }
+.lr-row-v {
+  font-size: var(--lr-md); font-weight: 600; color: var(--t1); line-height: 1.25;
+  text-align: right; white-space: nowrap; flex: none; font-variant-numeric: tabular-nums;
+}
+.lr-row-v.ok { color: var(--lr-ok); }
+.lr-row-v.warn { color: var(--lr-warn); }
+.lr-row-v.bad { color: var(--lr-bad); }
+.lr-row-v.amber { color: var(--lr-amber); }
+
+.lr-dotted {
+  border-bottom: 1px dotted rgba(154, 161, 171, 0.55);
+  cursor: help; padding-bottom: 1px; color: var(--t2);
+}
+.lr-dotted:hover, .lr-dotted:focus-visible { color: var(--t1); border-bottom-color: var(--t1); outline: none; }
+
+/* Card footer with Details > */
+.lr-cfoot {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding-top: 8px; border-top: 1px solid var(--line); flex: none; margin-top: auto;
+}
+.lr-ex { font-size: var(--lr-sm); color: var(--t3); }
+.lr-det-btn {
+  margin-left: auto; border: 0; background: transparent; padding: 4px 0;
+  color: var(--t2); font: 500 var(--lr-sm)/1 Geist, system-ui, sans-serif;
+  display: inline-flex; align-items: center; gap: 4px; cursor: pointer;
+  border-radius: 6px; transition: color 0.12s ease;
+}
+.lr-det-btn:hover, .lr-det-btn:focus-visible { color: var(--t1); outline: none; }
+.lr-det-btn svg { width: 14px; height: 14px; opacity: 0.75; }
+
+/* ========== 2. Header Graceful Responsive Collapse ========== */
+body.lr-on .app .top { gap: 12px; padding: 0 16px; min-width: 0; }
+body.lr-on .app .top .brand { flex: none; }
+body.lr-on .app .top .miners { min-width: 0; overflow: hidden; }
+body.lr-on .app .top .mc { min-width: 0; max-width: 100%; }
+body.lr-on .app .top .mc .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.lr-on .app .top .acts { flex: none; margin-left: 0; }
+body.lr-on .app .top .fleet { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex !important; align-items: center; }
+body.lr-on .app .top .stat { flex: none; white-space: nowrap; }
+@media (min-width: 1280px) and (max-width: 1439.98px) {
+  body.lr-on .app .top .mc .ip { display: none; }
+  body.lr-on .app .top .fleet .lr-fl-sep2, body.lr-on .app .top .fleet .lr-fl-on { display: none; }
+}
+@media (min-width: 768px) and (max-width: 1279.98px) {
+  body.lr-on .app .top { gap: 8px; padding: 0 12px; }
+  body.lr-on .app .top .mc .ip { display: none; }
+  body.lr-on .app .top .fleet .lr-fl-sep2, body.lr-on .app .top .fleet .lr-fl-on { display: none; }
+  body.lr-on .app .top .stat { margin-left: auto; }
+  body.lr-on .app .top .stat .lr-ago { display: none; }
+}
+@media (min-width: 768px) and (max-width: 1023.98px) {
+  body.lr-on .app .top .brand small { display: none; }
+  body.lr-on .app .top .mc { padding: 0 8px; gap: 6px; }
+}
+@media (max-width: 767.98px) {
+  body.lr-on .app .top .fleet { display: none !important; }
+}
+
+/* ========== 3. Main Desktop 2-Column Balanced Grid ========== */
+@media (min-width: 1280px) {
+  body.lr-on .app .main {
+    display: grid !important;
+    grid-template-columns: minmax(0, 7.6fr) minmax(0, 4.4fr) !important;
+    grid-template-rows: minmax(0, 1fr) !important;
+    gap: 16px !important;
+    padding: 16px !important;
+    align-items: stretch;
+  }
+  body.lr-on .app .lr-col {
+    display: flex; flex-direction: column; gap: 16px; min-height: 0;
+  }
+  body.lr-on .app .lr-left > .hero { flex: 1 1 0; min-height: 175px; }
+  body.lr-on .app .lr-left > #secMP { flex: 0 0 auto; }
+  body.lr-on .app .lr-left > #secLotto { flex: 0 0 auto; }
+  body.lr-on .app .lr-right > #secHealth { flex: 1 1 0; }
+  body.lr-on .app .lr-right > #secControls { flex: 0 0 auto; }
+}
+
+/* Viewport height lock on the 4 desktop target sizes (no vertical scroll) */
+@media (min-width: 1440px) and (min-height: 820px) {
+  body.lr-on .app { height: 100vh; display: flex; flex-direction: column; }
+  body.lr-on .app { display: flex; flex-direction: column; }
+  body.lr-on .app .top { flex: none; }
+  body.lr-on .app .main { flex: 1 1 0; min-height: 0; height: 100%; }
+  body.lr-on .app .lr-col { height: 100%; }
+}
+@media (min-width: 1280px) and (max-width: 1439.98px) {
+  body.lr-on .app { height: auto; }
+  body.lr-on .app .lr-col > .card { flex: 0 0 auto !important; }
+  body.lr-on .app .lr-left > .hero { min-height: 250px; }
+}
+@media (min-width: 768px) and (max-width: 1279.98px) {
+  body.lr-on .app .main { display: flex !important; flex-direction: column !important; gap: 16px !important; padding: 16px !important; }
+  body.lr-on .app .lr-col { display: contents; }
+  body.lr-on .app .hero { order: 1; min-height: 256px; }
+  body.lr-on .app #secHealth { order: 2; }
+  body.lr-on .app #secMP { order: 3; }
+  body.lr-on .app #secLotto { order: 4; }
+  body.lr-on .app #secControls { order: 5; }
+}
+
+/* ========== 4. Hashrate Hero ========== */
+body.lr-on .app .hero { gap: 8px; }
+body.lr-on .app .hero .hero-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex: none; }
+body.lr-on .app .hero .hero-top > div:first-child > .lab { display: none; }
+body.lr-on .app .hero .hv { margin-top: 0; font-size: var(--lr-xl); line-height: 1; font-weight: 700; letter-spacing: -0.025em; }
+body.lr-on .app .hero .hv .unit { font-size: var(--lr-md); font-weight: 500; color: var(--t2); margin-left: 4px; }
+body.lr-on .app .hero .hero-side { display: grid; grid-template-columns: repeat(3, auto); gap: 0; padding: 0; align-items: end; }
+body.lr-on .app .hero .hero-side > div { padding: 0 12px; border-left: 1px solid var(--line); align-items: flex-end; gap: 2px; }
+body.lr-on .app .hero .hero-side > div:first-child { border-left: 0; padding-left: 0; }
+body.lr-on .app .hero .hero-side > div:last-child { padding-right: 0; }
+body.lr-on .app .hero .hero-side span { font-size: var(--lr-sm); color: var(--t3); line-height: 1.25; white-space: nowrap; }
+body.lr-on .app .hero .hero-side b { font-size: var(--lr-md); line-height: 1.25; font-weight: 600; color: var(--t1); white-space: nowrap; }
+body.lr-on .app .hero .hero-tools { margin-top: 0; min-height: 16px; flex: none; }
+body.lr-on .app .hero .hero-tools .legend { font-size: var(--lr-sm); color: var(--t3); }
+body.lr-on .app .hero .chart { flex: 1 1 0; min-height: 54px; }
+body.lr-on .app .hero #rangeSeg button { font-size: var(--lr-sm); }
+
+/* ========== 5. Miner Health (NO sparklines, NO temp history line graph, elevated chip bars) ========== */
+body.lr-on .app #secHealth .lr-hidden-src { display: none !important; }
+body.lr-on .app #secHealth .lr-health-rows { flex: 0 0 auto; }
+body.lr-on .app #secHealth .lr-health-rows .lr-row { padding: 10px 0; }
+body.lr-on .app #secHealth .lr-health-rows .lr-row:first-child { padding-top: 4px; }
+body.lr-on .app #secHealth .lr-health-rows .lr-row-v { font-size: var(--lr-lg); font-weight: 600; letter-spacing: -0.015em; }
+body.lr-on .app #secHealth .lr-health-rows .lr-row-v .u { font-size: var(--lr-sm); font-weight: 500; color: var(--t2); margin-left: 3px; }
+
+body.lr-on .app #secHealth .lr-chips-block {
+  border-top: 1px solid var(--line); padding-top: 12px;
+  display: flex; flex-direction: column; gap: 8px; flex: 1 1 0; min-height: 0; justify-content: center;
+}
+body.lr-on .app #secHealth .lr-chips-block .cwrap { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+body.lr-on .app #secHealth .lr-chips-block .ctop {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+}
+body.lr-on .app #secHealth .lr-chips-block .ctop span { font-size: var(--lr-md); font-weight: 500; color: var(--t1); }
+body.lr-on .app #secHealth .lr-chips-block .ctop b { font-size: var(--lr-sm); font-weight: 500; color: var(--t3); }
+body.lr-on .app #secHealth .lr-chips-block .chips {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(22px, 1fr)); gap: 6px;
+  align-items: end; padding: 4px 0 0;
+}
+body.lr-on .app #secHealth .lr-chips-block .chip { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+body.lr-on .app #secHealth .lr-chips-block .chip .bar {
+  width: 10px; height: 56px; border-radius: 5px; background: #1b1f25;
+  position: relative; overflow: hidden; display: flex; align-items: flex-end;
+}
+body.lr-on .app #secHealth .lr-chips-block .chip .bar i {
+  width: 100%; border-radius: 5px; background: #4a5260; transition: height 0.25s ease;
+}
+body.lr-on .app #secHealth .lr-chips-block .chip.hot .bar i {
+  background: var(--lr-amber); box-shadow: 0 0 10px rgba(245, 165, 36, 0.45);
+}
+body.lr-on .app #secHealth .lr-chips-block .chip.hot.over .bar i {
+  background: var(--lr-bad); box-shadow: 0 0 10px rgba(240, 99, 99, 0.50);
+}
+body.lr-on .app #secHealth .lr-chips-block .chip .v { font-size: var(--lr-sm); font-weight: 600; color: var(--t2); line-height: 1; }
+body.lr-on .app #secHealth .lr-chips-block .chip.hot .v { color: var(--lr-amber); }
+body.lr-on .app #secHealth .lr-chips-block .chip.hot.over .v { color: var(--lr-bad); }
+body.lr-on .app #secHealth .lr-chips-block .chip .n { font-size: var(--lr-sm); color: var(--t3); line-height: 1; }
+body.lr-on .app #secHealth .lr-chips-block .cstats { display: none; }
+
+/* ========== 6. Mining & Pool (Verdict-first 4 calm rows) ========== */
+body.lr-on .app #secMP .lr-hidden-src { display: none !important; }
+body.lr-on .app #secMP .lr-mp-rows .lr-row { padding: 7px 0; }
+body.lr-on .app #secMP .lr-mp-rows .lr-row:first-child { padding-top: 2px; }
+body.lr-on .app #secMP .lr-mp-rows .lr-row-v { font-size: var(--lr-md); }
+
+/* ========== 7. Lottery ("The Draw") ========== */
+body.lr-on .app #secLotto { gap: 10px; }
+body.lr-on .app #secLotto > .meter,
+body.lr-on .app #secLotto > .lgrid,
+body.lr-on .app #secLotto > .lsub { display: none !important; }
+body.lr-on .app .feed.lc-feed.only-phone { display: none !important; }
+
+.lr-draw-top {
+  display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.9fr) minmax(0, 1.05fr);
+  gap: 12px; align-items: end; flex: none;
+}
+.lr-draw-cell { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.lr-draw-cell.right { align-items: flex-end; text-align: right; }
+.lr-draw-lbl { font-size: var(--lr-sm); color: var(--t3); line-height: 1.25; }
+.lr-draw-odds {
+  font-size: var(--lr-xl); font-weight: 700; line-height: 1.02; letter-spacing: -0.025em;
+  color: var(--lr-amber); font-variant-numeric: tabular-nums;
+  background: transparent; border: 0; padding: 0; text-align: left; cursor: pointer;
+  display: inline-flex; align-items: baseline; gap: 6px; width: fit-content;
+}
+.lr-draw-odds span { border-bottom: 1px dotted rgba(245, 165, 36, 0.45); }
+.lr-draw-odds:hover span, .lr-draw-odds:focus-visible span { border-bottom-color: var(--lr-amber); }
+.lr-draw-odds:focus-visible { outline: 2px solid rgba(245, 165, 36, 0.45); outline-offset: 3px; border-radius: 4px; }
+.lr-draw-prize { font-size: var(--lr-lg); font-weight: 600; line-height: 1.15; color: var(--t1); }
+.lr-draw-sub { font-size: var(--lr-sm); color: var(--t3); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.lr-draw-tix { font-size: var(--lr-lg); font-weight: 600; line-height: 1.15; color: var(--t1); font-variant-numeric: tabular-nums; }
+
+/* Closest call live meter */
+.lr-call {
+  display: flex; flex-direction: column; gap: 6px; flex: none;
+  position: relative;
+}
+.lr-call-hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 20px; }
+.lr-call-k { font-size: var(--lr-md); font-weight: 500; color: var(--t1); display: inline-flex; align-items: center; gap: 8px; }
+.lr-call-meta { font-size: var(--lr-sm); color: var(--t3); white-space: nowrap; }
+.lr-call-chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 8px; border-radius: 999px;
+  background: rgba(245, 165, 36, 0.16); border: 1px solid rgba(245, 165, 36, 0.45);
+  color: var(--lr-amber); font-size: var(--lr-sm); font-weight: 600;
+  opacity: 0; transform: translateY(2px); transition: opacity 0.2s ease, transform 0.2s ease;
+  pointer-events: none;
+}
+.lr-call-chip.on { opacity: 1; transform: translateY(0); }
+
+.lr-track-wrap { position: relative; height: 18px; display: flex; align-items: center; overflow: visible; }
+.lr-track {
+  position: relative; width: 100%; height: 8px; border-radius: 999px;
+  background: #1b1f25; overflow: hidden;
+}
+.lr-track-fill {
+  position: absolute; inset: 0 auto 0 0; width: 100%;
+  background: linear-gradient(90deg, rgba(245,165,36,0.28), rgba(245,165,36,0.85));
+  transform-origin: left center;
+  transform: scaleX(0.45);
+  transition: transform 0.55s cubic-bezier(.22, 1, .36, 1);
+}
+.lr-track-sweep {
+  position: absolute; inset: 0; width: 40%;
+  background: linear-gradient(90deg, transparent, rgba(255, 224, 150, 0.85), transparent);
+  opacity: 0; transform: translateX(-100%); pointer-events: none;
+}
+.lr-track-sweep.go { animation: lrSweep 0.72s cubic-bezier(.22,1,.36,1) forwards; }
+@keyframes lrSweep {
+  0% { opacity: 0.95; transform: translateX(-100%); }
+  100% { opacity: 0; transform: translateX(300%); }
+}
+
+.lr-marker {
+  position: absolute; left: 0; top: 50%; width: 14px; height: 14px; margin-top: -7px; margin-left: -7px;
+  border-radius: 50%; background: var(--lr-amber); border: 2px solid #0e1013;
+  box-shadow: 0 0 0 3px rgba(245, 165, 36, 0.28);
+  transform: translateX(0px) scale(1);
+  transition: transform 0.55s cubic-bezier(.22, 1, .36, 1);
+  z-index: 2; pointer-events: none;
+}
+.lr-marker.pulse { animation: lrMarkerPulse 0.45s ease-out; }
+@keyframes lrMarkerPulse {
+  0% { box-shadow: 0 0 0 3px rgba(245,165,36,0.35); }
+  50% { box-shadow: 0 0 0 9px rgba(245,165,36,0.18); }
+  100% { box-shadow: 0 0 0 3px rgba(245,165,36,0.28); }
+}
+.lr-marker.best-hi { background: #ffd166; box-shadow: 0 0 0 5px rgba(245,165,36,0.45); }
+
+.lr-share-dot {
+  position: absolute; top: 50%; width: 6px; height: 6px; margin-top: -3px; margin-left: -3px;
+  border-radius: 50%; background: #f5a524; pointer-events: none; z-index: 3;
+  opacity: 0; animation: lrShareDrop 1.2s ease-out forwards;
+}
+@keyframes lrShareDrop {
+  0% { opacity: 0; transform: translateY(-9px) scale(0.7); }
+  18% { opacity: 0.95; transform: translateY(0px) scale(1.15); }
+  100% { opacity: 0; transform: translateY(0px) scale(0.8); }
+}
+
+.lr-confetti {
+  position: absolute; top: 50%; width: 5px; height: 5px; border-radius: 1.5px;
+  pointer-events: none; z-index: 4; opacity: 0;
+  animation: lrBurst 0.85s cubic-bezier(.16, 1, .3, 1) forwards;
+}
+@keyframes lrBurst {
+  0% { opacity: 1; transform: translate(0, 0) scale(1) rotate(0deg); }
+  80% { opacity: 0.95; }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.5) rotate(var(--rot)); }
+}
+
+.lr-call-scale {
+  display: flex; justify-content: space-between; font-size: var(--lr-sm); color: var(--t3); line-height: 1;
+}
+
+/* Reduced motion: no particles, no dots, no sweep, static highlight only */
+body.lr-reduced-motion .lr-share-dot,
+body.lr-reduced-motion .lr-confetti,
+body.lr-reduced-motion .lr-track-sweep { display: none !important; animation: none !important; }
+body.lr-reduced-motion .lr-marker,
+body.lr-reduced-motion .lr-track-fill { transition: none !important; animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .lr-share-dot, .lr-confetti, .lr-track-sweep { display: none !important; animation: none !important; }
+  .lr-marker, .lr-track-fill { transition: none !important; animation: none !important; }
+}
+
+/* Collectible ticket stubs (top 3 best shares) */
+.lr-stubs {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; flex: none;
+}
+.lr-stub {
+  position: relative; background: #14171b; border: 1px solid var(--line); border-radius: 8px;
+  padding: 8px 10px; display: flex; align-items: center; gap: 10px;
+  cursor: pointer; text-align: left; color: inherit; font: inherit;
+  transition: border-color 0.14s ease, background 0.14s ease;
+  overflow: hidden;
+}
+.lr-stub:hover, .lr-stub:focus-visible { border-color: rgba(255,255,255,0.22); background: #181c22; outline: none; }
+.lr-stub.r1 { border-left: 3px solid var(--lr-amber); }
+.lr-stub-rk {
+  font-size: var(--lr-sm); font-weight: 600; color: var(--t3);
+  padding-right: 8px; border-right: 1px dashed rgba(255, 255, 255, 0.16);
+  display: flex; align-items: center; justify-content: center; flex: none;
+  position: relative; align-self: stretch;
+}
+.lr-stub.r1 .lr-stub-rk { color: var(--lr-amber); }
+.lr-stub-rk::before, .lr-stub-rk::after {
+  content: ""; position: absolute; right: -4px; width: 7px; height: 7px;
+  border-radius: 50%; background: var(--s1);
+}
+.lr-stub-rk::before { top: -11px; }
+.lr-stub-rk::after { bottom: -11px; }
+.lr-stub-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.lr-stub-top { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+.lr-stub-val { font-size: var(--lr-md); font-weight: 600; color: var(--t1); line-height: 1.15; }
+.lr-stub-dt { font-size: var(--lr-sm); color: var(--t3); white-space: nowrap; }
+.lr-stub-bar { display: flex; align-items: center; gap: 6px; }
+.lr-stub-bar i { flex: 1; height: 3px; border-radius: 2px; background: #232832; overflow: hidden; display: block; position: relative; }
+.lr-stub-bar i em { position: absolute; inset: 0 auto 0 0; background: var(--t2); border-radius: 2px; display: block; }
+.lr-stub.r1 .lr-stub-bar i em { background: var(--lr-amber); }
+.lr-stub-bar span { font-size: var(--lr-sm); color: var(--t3); white-space: nowrap; }
+
+/* ========== 8. Controls (aligned to 12px / 14px scale & 8px rhythm) ========== */
+body.lr-on .app #secControls { gap: 8px; }
+body.lr-on .app #secControls .ch .cf { display: inline-flex; align-items: center; gap: 4px; color: var(--t3); font-size: var(--lr-sm); }
+@media (max-width: 1519.98px) {
+  body.lr-on .app #secControls .ch .cf { font-size: 0 !important; gap: 0; padding: 3px 4px; border-radius: 5px; color: var(--t3); cursor: help; }
+  body.lr-on .app #secControls .ch .cf svg { width: 13px; height: 13px; }
+}
+body.lr-on .app #secControls > .crow { padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.05); }
+body.lr-on .app #secControls > .crow:first-of-type { padding-top: 0; border-top: 0; }
+body.lr-on .app #secControls .cl b { font-size: var(--lr-md); font-weight: 500; }
+body.lr-on .app #secControls .cl span { font-size: var(--lr-sm); color: var(--t3); }
+body.lr-on .app #secControls .seg button { font-size: var(--lr-md); }
+body.lr-on .app:not([data-d="iphone"]) #secControls > .autos .al { display: none; }
+body.lr-on .app #secControls > .autos { display: flex; flex-wrap: nowrap; gap: 6px; min-width: 0; overflow: hidden; padding-top: 6px !important; }
+body.lr-on .app #secControls > .autos .au { padding: 0 8px; height: 24px; font-size: var(--lr-sm); white-space: nowrap; flex: 1 1 auto; justify-content: center; }
+body.lr-on .app #secControls > .devmini { border-top: 1px solid var(--line); padding-top: 8px; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: var(--lr-sm); color: var(--t3); line-height: 1.25; flex: none; }
+
+/* ========== 9. Details Drawer (Desktop 420px right slide-over; iPhone bottom sheet) ========== */
+.lr-scrim {
+  position: fixed; inset: 0; z-index: 10005;
+  background: rgba(7, 8, 10, 0.58); backdrop-filter: blur(2px);
+  opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+}
+.lr-scrim.on { opacity: 1; pointer-events: auto; }
+
+.lr-drawer {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 10010;
+  width: 420px; max-width: 100vw;
+  background: #14171b; border-left: 1px solid var(--line);
+  box-shadow: -16px 0 48px rgba(0, 0, 0, 0.72);
+  display: flex; flex-direction: column;
+  transform: translateX(100%); transition: transform 0.24s cubic-bezier(.22, 1, .36, 1);
+  pointer-events: none;
+}
+.lr-drawer.on { transform: translateX(0); pointer-events: auto; }
+.lr-drawer-hd {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 16px 20px; border-bottom: 1px solid var(--line); flex: none;
+}
+.lr-drawer-hd h3 { margin: 0; font-size: var(--lr-md); font-weight: 600; color: var(--t1); }
+.lr-drawer-hd p { margin: 2px 0 0; font-size: var(--lr-sm); color: var(--t3); }
+.lr-drawer-x {
+  width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--line);
+  background: #1b1f25; color: var(--t2); cursor: pointer; font-size: 16px;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.lr-drawer-x:hover { color: var(--t1); border-color: rgba(255,255,255,0.2); }
+.lr-drawer-body {
+  flex: 1 1 auto; overflow-y: auto; padding: 16px 20px 24px;
+  display: flex; flex-direction: column; gap: 20px;
+}
+.lr-dsec { display: flex; flex-direction: column; gap: 8px; }
+.lr-dsec-h {
+  font-size: var(--lr-sm); font-weight: 600; color: var(--t2);
+  text-transform: uppercase; letter-spacing: 0.04em;
+}
+.lr-dbox {
+  background: #0e1013; border: 1px solid var(--line); border-radius: 10px;
+  padding: 10px 12px; display: flex; flex-direction: column; gap: 6px;
+}
+.lr-dbox .lr-row { padding: 7px 0; }
+
+/* Styling live moved Mining/Pools blocks inside the Details drawer */
+.lr-drawer .time {
+  background: #0e1013; border: 1px solid var(--line); border-radius: 10px;
+  padding: 10px 8px; display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 4px;
+  position: relative;
+}
+.lr-drawer .time::before { left: 12.5% !important; right: 12.5% !important; }
+.lr-drawer .time .tn:nth-child(n+1):nth-child(-n+3) { display: none !important; }
+.lr-drawer .time .tn .nm, .lr-drawer .time .tn .ag { font-size: var(--lr-sm) !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lr-drawer .lr-d-guess .gv { font-size: var(--lr-lg); font-weight: 600; color: var(--t1); margin: 4px 0; }
+.lr-drawer .lr-d-guess .gv .unit { font-size: var(--lr-sm); color: var(--t2); margin-left: 4px; }
+.lr-drawer .lr-d-guess .sub { font-size: var(--lr-sm); color: var(--t3); line-height: 1.4; }
+.lr-drawer #mineMiles { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
+.lr-drawer #mineMiles button { font-size: var(--lr-sm); padding: 3px 8px; border-radius: 6px; }
+.lr-drawer .shstrip { background: #0e1013; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.lr-drawer .plx { display: flex; flex-direction: column; gap: 6px; }
+.lr-drawer .plx .pool {
+  background: #0e1013; border: 1px solid var(--line); border-radius: 8px;
+  padding: 8px 10px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 8px; align-items: center;
+}
+.lr-drawer .plx .pool .addr { display: none; }
+.lr-drawer .plx .pool .meta { font-size: var(--lr-sm); color: var(--t2); }
+.lr-drawer .lr-d-best .br {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 7px 0; border-top: 1px solid rgba(255,255,255,0.06); font-size: var(--lr-md);
+}
+.lr-drawer .lr-d-best .br:first-child { border-top: 0; }
+
+/* ========== 10. iPhone (<768px) — calm single column, >=44px touch targets, bottom sheet ========== */
+@media (max-width: 767.98px) {
+  body.lr-on, body.lr-on .app { height: auto; overflow-y: auto; }
+  body.lr-on .app .main { display: flex !important; flex-direction: column !important; gap: 16px !important; padding: 12px !important; }
+  body.lr-on .app .lr-col { display: contents; }
+  body.lr-on .app .hero { order: 1; }
+  body.lr-on .app #secHealth { order: 2; }
+  body.lr-on .app #secMP { order: 3; }
+  body.lr-on .app #secLotto { order: 4; }
+  body.lr-on .app #secControls { order: 5; }
+  body.lr-on .app .hero .hero-top { flex-direction: column; align-items: flex-start; gap: 8px; }
+  body.lr-on .app .hero .hero-side { width: 100%; grid-template-columns: repeat(3, 1fr); }
+  body.lr-on .app .hero .hero-side > div { align-items: flex-start; padding: 0 8px; }
+  body.lr-on .app .hero .hero-side > div:first-child { padding-left: 0; }
+  body.lr-on .app .hero .chart { height: 150px; flex: none; }
+  body.lr-on .app .lr-verdict .lr-vtxt { white-space: normal; }
+  body.lr-on .app .lr-draw-top { grid-template-columns: 1fr 1fr; gap: 12px; }
+  body.lr-on .app .lr-draw-cell.tix-cell { grid-column: 1 / -1; align-items: flex-start; text-align: left; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.06); }
+  body.lr-on .app .lr-stubs { grid-template-columns: 1fr; gap: 8px; }
+  body.lr-on .app .lr-stub { min-height: 48px; }
+  body.lr-on .app .lr-det-btn { min-height: 44px; padding: 0 8px; }
+  body.lr-on .app #secHealth .lr-chips-block .chips { gap: 4px; }
+  body.lr-on .app #secHealth .lr-chips-block .chip .bar { width: 8px; height: 48px; }
+
+  /* Bottom sheet on iPhone */
+  .lr-drawer {
+    top: auto; left: 0; right: 0; bottom: 0; width: 100%; max-height: 84vh;
+    border-left: 0; border-top: 1px solid var(--line); border-radius: 16px 16px 0 0;
+    transform: translateY(100%);
+  }
+  .lr-drawer.on { transform: translateY(0); }
+}
+
+/* ========== 11. 1440x860 / 1440x900 micro-tightening so all 4 desktop sizes fit with 0 scroll ========== */
+@media (min-width: 1440px) and (max-height: 920px) {
+  body.lr-on .app .main { padding: 12px 16px !important; gap: 12px !important; }
+  body.lr-on .app .lr-col { gap: 12px; }
+  body.lr-on .app .card { padding: 12px 16px; gap: 8px; }
+  body.lr-on .app .lr-verdict { padding: 6px 10px; }
+  body.lr-on .app #secHealth .lr-health-rows .lr-row { padding: 7px 0; }
+  body.lr-on .app #secMP .lr-mp-rows .lr-row { padding: 5px 0; }
+  body.lr-on .app #secHealth .lr-chips-block { padding-top: 8px; }
+  body.lr-on .app #secHealth .lr-chips-block .chip .bar { height: 48px; }
+  body.lr-on .app .lr-stub { padding: 6px 8px; }
+  body.lr-on .app .lr-cfoot { padding-top: 6px; }
+}
+
+/* Drawer inner polish */
+.lr-drawer .mw-short { display: none !important; }
+.lr-drawer .shstrip .sh-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.lr-drawer .shstrip .sh-top .val { font-size: var(--lr-lg); font-weight: 600; color: var(--t1); }
+.lr-drawer .shstrip .sh-top .sub { font-size: var(--lr-sm); color: var(--t3); }
+.lr-drawer .shstrip .sh-top .pct { font-size: var(--lr-md); font-weight: 600; color: var(--lr-ok); margin-left: auto; }
+.lr-drawer .shstrip .sh-leg { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: var(--lr-sm); color: var(--t2); margin-top: 6px; }
+.lr-drawer .plx .plh { display: none; }
+.lr-drawer .plx .pool {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 8px 10px;
+}
+.lr-drawer .plx .pool .paddr, .lr-drawer .plx .pool .u { display: none !important; }
+.lr-drawer .plx .pool .pinfo { min-width: 0; flex: 1; }
+.lr-drawer .plx .pool .pname { font-size: var(--lr-md); font-weight: 500; color: var(--t1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lr-drawer .plx .pool .pw { font-size: var(--lr-sm); color: var(--t3); }
+.lr-drawer .plx .pool .pnum { font-size: var(--lr-sm); color: var(--t2); white-space: nowrap; }
+.lr-drawer .plx .pool .pst { flex: none; font-size: var(--lr-sm); }
+
+.lr-drawer #psStrip { display: flex; flex-direction: column; gap: 6px; }
+.lr-drawer #psStrip .sh-bar { width: 100%; height: 6px; border-radius: 999px; overflow: hidden; display: flex; background: #1b1f25; }
+.lr-drawer #psStrip .sh-leg { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: var(--lr-sm); color: var(--t2); }
+.lr-drawer #psStrip .sh-leg .mw-short { display: none !important; }
+.lr-drawer #mineToday .mw-short { display: none !important; }
+.lr-drawer #psPools .pool .addr,
+.lr-drawer #psPools .pool .u,
+.lr-drawer #psPools .pool small { display: none !important; }
+
+/* ===== Polish fixes ===== */
+body.lr-on .app #secLotto button.lr-draw-odds {
+  font-size: var(--lr-xl) !important;
+  font-weight: 700 !important;
+  line-height: 1.0 !important;
+  letter-spacing: -0.025em !important;
+  color: var(--lr-amber) !important;
+  background: transparent !important;
+  border: 0 !important;
+  padding: 0 !important;
+}
+body.lr-on .app #secLotto button.lr-draw-odds span {
+  border-bottom: 1px dotted rgba(245, 165, 36, 0.45);
+}
+
+/* Real #chipWrap elevated vertical bars */
+body.lr-on .app #secHealth .lr-chips-block .cwrap { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+body.lr-on .app #secHealth .lr-chips-block .chead {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+}
+body.lr-on .app #secHealth .lr-chips-block .chead span:first-child { font-size: var(--lr-md); font-weight: 500; color: var(--t1); }
+body.lr-on .app #secHealth .lr-chips-block .chead span:last-child { font-size: var(--lr-sm); color: var(--t3); }
+body.lr-on .app #secHealth .lr-chips-block .cbars {
+  display: grid; gap: 6px; align-items: end; width: 100%;
+}
+body.lr-on .app #secHealth .lr-chips-block .cb {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0;
+}
+body.lr-on .app #secHealth .lr-chips-block .cb .cbt {
+  width: 10px; height: 52px; border-radius: 5px; background: #1b1f25;
+  position: relative; overflow: visible; display: flex; align-items: flex-end; justify-content: center;
+}
+body.lr-on .app #secHealth .lr-chips-block .cb .cbt b {
+  width: 100%; border-radius: 5px; min-height: 8px;
+}
+body.lr-on .app #secHealth .lr-chips-block .cb.hot .cbt b {
+  background: var(--lr-amber) !important;
+  box-shadow: 0 0 10px rgba(245, 165, 36, 0.45);
+}
+body.lr-on .app #secHealth .lr-chips-block .cb.hot.over .cbt b {
+  background: var(--lr-bad) !important;
+  box-shadow: 0 0 10px rgba(240, 99, 99, 0.5);
+}
+body.lr-on .app #secHealth .lr-chips-block .cb .hd {
+  position: absolute; top: -8px; left: 50%; transform: translateX(-50%);
+  width: 4px; height: 4px; border-radius: 50%; background: var(--lr-amber);
+}
+body.lr-on .app #secHealth .lr-chips-block .cb.hot.over .hd { background: var(--lr-bad); }
+body.lr-on .app #secHealth .lr-chips-block .cb .cv { font-size: var(--lr-sm); font-weight: 600; color: var(--t2); line-height: 1; }
+body.lr-on .app #secHealth .lr-chips-block .cb.hot .cv { color: var(--lr-amber); }
+body.lr-on .app #secHealth .lr-chips-block .cb.hot.over .cv { color: var(--lr-bad); }
+body.lr-on .app #secHealth .lr-chips-block .cb .ci { font-size: var(--lr-sm); color: var(--t3); line-height: 1; }
+body.lr-on .app #secHealth .lr-chips-block .csum { display: none !important; }
+
+/* Tighter vertical rhythm for 860px & 900px heights so every row and footer shows 100% unclipped */
+@media (min-width: 1440px) and (max-height: 920px) {
+  body.lr-on .app .card { padding: 11px 16px; gap: 6px; }
+  body.lr-on .app .hero { gap: 6px; }
+  body.lr-on .app .hero .hv { font-size: 36px; }
+  body.lr-on .app #secLotto button.lr-draw-odds { font-size: 34px !important; }
+  body.lr-on .app .lr-verdict { padding: 5px 10px; }
+  body.lr-on .app #secMP .lr-mp-rows .lr-row { padding: 4px 0; }
+  body.lr-on .app #secHealth .lr-health-rows .lr-row { padding: 6px 0; }
+  body.lr-on .app #secHealth .lr-chips-block .cb .cbt { height: 42px; }
+  body.lr-on .app .lr-cfoot { padding-top: 5px; }
+  body.lr-on .app #secLotto { gap: 6px; }
+  body.lr-on .app .lr-call { gap: 4px; }
+  body.lr-on .app .lr-stub { padding: 5px 8px; }
+}
+@media (min-width: 1440px) and (min-height: 921px) and (max-height: 1020px) {
+  body.lr-on .app .card { padding: 13px 16px; gap: 8px; }
+  body.lr-on .app #secMP .lr-mp-rows .lr-row { padding: 5px 0; }
+  body.lr-on .app #secLotto { gap: 8px; }
+  body.lr-on .app .lr-cfoot { padding-top: 6px; }
+}
+
+/* Hide .mw-short inside drawer everywhere */
+body.lr-on .lr-drawer .mw-short { display: none !important; }
+
+/* Never clip cards on mobile/tablet stacked layouts */
+@media (max-width: 1279.98px) {
+  body.lr-on .app .card { flex: 0 0 auto !important; height: auto !important; }
+  body.lr-on .app #secHealth .lr-chips-block { flex: 0 0 auto !important; }
+}
+/* Ensure #secMP and #secLotto rows never force extra height */
+body.lr-on .app #secMP .lr-rows { flex: 0 0 auto; }
+
+/* Exact 1440x860 fit (shaves the last 29px cleanly without clipping any card) */
+@media (min-width: 1440px) and (max-height: 910px) {
+  body.lr-on .app .main { padding: 10px 16px !important; gap: 10px !important; }
+  body.lr-on .app .lr-col { gap: 10px; }
+  body.lr-on .app .card { padding: 10px 14px; gap: 5px; }
+  body.lr-on .app .lr-left > .hero { min-height: 146px; }
+  body.lr-on .app .hero .chart { min-height: 44px; }
+  body.lr-on .app #secMP .lr-mp-rows .lr-row { padding: 3px 0; }
+  body.lr-on .app #secHealth .lr-health-rows .lr-row { padding: 5px 0; }
+  body.lr-on .app #secHealth .lr-chips-block { padding-top: 6px; }
+  body.lr-on .app #secHealth .lr-chips-block .cb .cbt { height: 38px; }
+  body.lr-on .app .lr-cfoot { padding-top: 4px; }
+  body.lr-on .app .lr-det-btn { padding: 2px 0; }
+  body.lr-on .app #secLotto { gap: 5px; }
+  body.lr-on .app .lr-stub { padding: 4px 8px; }
+}
+
+/* Chip bar b element width & block display + Hero chart clean fit */
+body.lr-on .app #secHealth .lr-chips-block .cb .cbt b {
+  display: block !important; width: 100% !important; border-radius: 5px;
+}
+body.lr-on .app .hero .chart {
+  flex: 1 1 0 !important; min-height: 0 !important; height: auto !important;
+  margin-top: 0 !important; position: relative;
+}
+body.lr-on .app .hero .chart .uplot,
+body.lr-on .app .hero .chart canvas { max-height: 100% !important; }
+@media (min-width: 1440px) and (max-height: 910px) {
+  body.lr-on .app .lr-left > .hero { min-height: 180px; }
+  body.lr-on .app .hero .hv { font-size: 34px; }
+  body.lr-on .app .hero .hero-tools { margin-top: -2px; }
+  body.lr-on .app #secMP .lr-mp-rows .lr-row { padding: 2px 0; }
+  body.lr-on .app #secLotto { gap: 4px; }
+  body.lr-on .app #secLotto button.lr-draw-odds { font-size: 32px !important; }
+  body.lr-on .app .lr-stub { padding: 4px 8px; }
+}
+
+/* Surgical polish: prominent chip bars + clean drawer pool rows */
+body.lr-on .app #secHealth .lr-chips-block .cb .cbt {
+  width: 12px !important;
+  height: 58px !important;
+  border-radius: 6px !important;
+  background: #1b1f25 !important;
+  position: relative !important;
+  display: flex !important;
+  align-items: flex-end !important;
+  justify-content: center !important;
+  overflow: visible !important;
+}
+body.lr-on .app #secHealth .lr-chips-block .cb .cbt b {
+  display: block !important;
+  width: 100% !important;
+  border-radius: 6px !important;
+  min-height: 10px !important;
+}
+@media (min-width: 1440px) and (max-height: 910px) {
+  body.lr-on .app #secHealth .lr-chips-block .cb .cbt { height: 46px !important; width: 10px !important; }
+}
+
+/* Clean drawer pool rows: hide IP, wrap cleanly with zero overlap */
+body.lr-on .lr-drawer #psPools .plh { display: none !important; }
+body.lr-on .lr-drawer #psPools .pool {
+  display: flex !important; flex-wrap: wrap !important; align-items: center !important;
+  gap: 4px 8px !important; padding: 8px 10px !important;
+}
+body.lr-on .lr-drawer #psPools .pool .addr,
+body.lr-on .lr-drawer #psPools .pool .ip,
+body.lr-on .lr-drawer #psPools .pool .host,
+body.lr-on .lr-drawer #psPools .pool .url { display: none !important; }
+body.lr-on .lr-drawer #psPools .pool .nm,
+body.lr-on .lr-drawer #psPools .pool .pname { flex: 1 1 160px; font-weight: 500; color: var(--t1); }
+body.lr-on .lr-drawer #psPools .pool .st,
+body.lr-on .lr-drawer #psPools .pool .pill { margin-left: auto; }
+
+/* ===== Final micro-polish ===== */
+/* 1. Closed drawer must be truly hidden (prevents fixed-pos ghost in iPhone fullPage shots) */
+.lr-drawer:not(.on) { visibility: hidden; opacity: 0; }
+.lr-drawer.on { visibility: visible; opacity: 1; }
+
+/* 2. Tall vertical chip bars (position: absolute inside explicit-height .cbt) */
+body.lr-on .app #secHealth .lr-chips-block .cb .cbt {
+  display: block !important;
+  position: relative !important;
+  width: 12px !important;
+  height: 58px !important;
+  border-radius: 6px !important;
+  background: #1b1f25 !important;
+  overflow: visible !important;
+}
+body.lr-on .app #secHealth .lr-chips-block .cb .cbt b {
+  position: absolute !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  width: 100% !important;
+  border-radius: 6px !important;
+}
+@media (min-width: 1440px) and (max-height: 910px) {
+  body.lr-on .app #secHealth .lr-chips-block .cb .cbt { height: 46px !important; width: 10px !important; }
+}
+
+/* 3. Generous Hero chart height on 1512x982 & 1920x1080 */
+@media (min-width: 1440px) and (min-height: 920px) {
+  body.lr-on .app .hero .chart { flex: 1 1 88px !important; min-height: 76px !important; }
+}
+@media (min-width: 1440px) and (max-height: 919px) {
+  body.lr-on .app .hero .chart { flex: 1 1 56px !important; min-height: 52px !important; }
+}
+
+/* 4. iPhone: keep "1 in 1.3M" on one crisp line */
+@media (max-width: 767.98px) {
+  body.lr-on .app #secLotto button.lr-draw-odds { font-size: 28px !important; white-space: nowrap !important; }
+}
+
+/* 5. Drawer Pools & workers: hide IP (.pa / .paddr), keep pool name (.pn) prominent */
+body.lr-on .lr-drawer #psPools .pool .pa,
+body.lr-on .lr-drawer #psPools .pool .paddr { display: none !important; }
+body.lr-on .lr-drawer #psPools .pool .pn { display: block !important; font-weight: 500; color: var(--t1); }
+
+body.lr-on .app #secHealth .lr-chips-block .cb .cbt {
+  flex: 0 0 58px !important;
+  height: 58px !important;
+  min-height: 58px !important;
+}
+@media (min-width: 1440px) and (max-height: 910px) {
+  body.lr-on .app #secHealth .lr-chips-block .cb .cbt {
+    flex: 0 0 48px !important;
+    height: 48px !important;
+    min-height: 48px !important;
+  }
+}
+
+/* Free 45-60px for #heroChart at all 4 desktop heights so the amber curve + axes are 100% clear */
+body.lr-on .app .hero .hero-tools { margin-top: 0 !important; line-height: 14px; min-height: 14px; }
+body.lr-on .app .hero .chart { flex: 1 1 0 !important; min-height: 64px !important; }
+@media (min-width: 1440px) {
+  body.lr-on .app .card { padding: 12px 16px; gap: 8px; }
+  body.lr-on .app #secMP .lr-mp-rows .lr-row { padding: 4px 0; }
+  body.lr-on .app #secLotto { gap: 7px; }
+  body.lr-on .app .lr-stub { padding: 6px 8px; }
+  body.lr-on .app .lr-cfoot { padding-top: 5px; }
+}
+@media (min-width: 1440px) and (max-height: 910px) {
+  body.lr-on .app .hero .chart { min-height: 56px !important; }
+  body.lr-on .app .card { padding: 9px 14px; gap: 5px; }
+  body.lr-on .app #secMP .lr-mp-rows .lr-row { padding: 2px 0; }
+  body.lr-on .app #secLotto { gap: 4px; }
+  body.lr-on .app .lr-stub { padding: 4px 8px; }
+}
+
+/* Give 1512x982 the same generous #heroChart height as 1920x1080 */
+@media (min-width: 1440px) and (min-height: 911px) and (max-height: 1020px) {
+  body.lr-on .app .main { padding: 12px 16px !important; gap: 12px !important; }
+  body.lr-on .app .lr-col { gap: 12px; }
+  body.lr-on .app .card { padding: 10px 16px; gap: 6px; }
+  body.lr-on .app .lr-verdict { padding: 6px 10px; }
+  body.lr-on .app #secMP .lr-mp-rows .lr-row { padding: 3px 0; }
+  body.lr-on .app #secLotto { gap: 6px; }
+  body.lr-on .app .lr-stub { padding: 5px 8px; }
+}
+
+/* ========== 12. Review fixes: full-width grid, readable hero chart, stubs, subtle verdicts ========== */
+body.lr-on .app { width: 100%; box-sizing: border-box; }
+body.lr-on .app .main {
+  width: 100% !important; max-width: none !important; box-sizing: border-box;
+  margin-left: 0 !important; margin-right: 0 !important;
+  grid-template-areas: none !important;
+  justify-content: stretch !important;
+}
+body.lr-on .app .main > .card { width: 100%; box-sizing: border-box; }
+@media (min-width: 1280px) {
+  body.lr-on .app .main {
+    grid-template-columns: minmax(0, 7.6fr) minmax(0, 4.4fr) !important;
+    grid-auto-columns: 0px;
+  }
+  body.lr-on .app .main > .lr-col { width: 100%; box-sizing: border-box; grid-area: auto; grid-row: 1; }
+  body.lr-on .app .main > .lr-left { grid-column: 1 / 2; }
+  body.lr-on .app .main > .lr-right { grid-column: 2 / 3; }
+}
+
+/* Subtle verdicts: transparent fill, 25% state-color border, full-color dot only */
+body.lr-on .app .lr-verdict {
+  background: transparent !important;
+  border: 1px solid rgba(60, 207, 142, 0.25) !important;
+  box-shadow: none !important;
+}
+body.lr-on .app .lr-verdict.warn { border-color: rgba(240, 180, 76, 0.25) !important; }
+body.lr-on .app .lr-verdict.bad { border-color: rgba(240, 99, 99, 0.25) !important; }
+body.lr-on .app .lr-verdict .lr-vdot { background: var(--lr-ok); box-shadow: none !important; }
+body.lr-on .app .lr-verdict.warn .lr-vdot { background: var(--lr-warn); }
+body.lr-on .app .lr-verdict.bad .lr-vdot { background: var(--lr-bad); }
+
+/* Override the base .app button reset so every ticket stub has a complete frame */
+body.lr-on .app #secLotto .lr-stubs {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: 100%;
+}
+body.lr-on .app #secLotto button.lr-stub {
+  position: relative; box-sizing: border-box; width: 100%; min-width: 0; margin: 0;
+  display: flex; flex-direction: row; align-items: center; justify-content: flex-start;
+  gap: 8px; padding: 6px 10px;
+  background: rgba(255,255,255,0.025);
+  border: 1px solid rgba(255,255,255,0.10);
+  border-radius: 8px; overflow: hidden; text-align: left;
+}
+body.lr-on .app #secLotto button.lr-stub.r1 {
+  background: linear-gradient(90deg, rgba(245,165,36,0.09), rgba(245,165,36,0.02));
+  border-color: rgba(245,165,36,0.28);
+  box-shadow: inset 2px 0 0 var(--lr-amber);
+}
+body.lr-on .app #secLotto button.lr-stub:hover,
+body.lr-on .app #secLotto button.lr-stub:focus-visible {
+  background: #1c2027; border-color: rgba(255,255,255,0.24); outline: none;
+}
+body.lr-on .app #secLotto button.lr-stub .lr-stub-rk {
+  flex: 0 0 28px; width: 28px; align-self: stretch;
+  padding: 0 6px 0 0; margin: 0; position: relative;
+  display: flex; align-items: center; justify-content: center;
+  border-right: 1px dashed rgba(255,255,255,0.20);
+  font-size: var(--lr-sm);
+}
+@media (max-width: 767.98px) {
+  body.lr-on .app #secLotto .lr-stubs { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Live tickets: two decimals, fixed-width digits */
+body.lr-on .app #secLotto .lr-draw-tix {
+  display: inline-block; min-width: 6.6em; white-space: nowrap;
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "tnum" 1;
+  letter-spacing: 0; text-align: inherit;
+}
+body.lr-on .app .top .brand img { width: 28px; height: 28px; object-fit: contain; flex: none; }
+
+/* Hero chart sizing */
+body.lr-on .app .hero .chart { min-height: 120px !important; }
+body.lr-on .app .hero .chart svg { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
+
+@media (min-width: 1440px) and (min-height: 820px) {
+  body.lr-on .app .lr-left > .hero { flex: 1 1 0; min-height: 0; overflow: hidden; }
+  body.lr-on .app .hero .chart { flex: 1 1 0 !important; min-height: 120px !important; }
+  body.lr-on .app #secLotto > *, body.lr-on .app #secLotto > #lrLottoBody > * { flex-shrink: 0; }
+  body.lr-on .app .lr-verdict { padding: 4px 10px; line-height: 18px; }
+}
+
+/* Short desktop: reclaim height for the hero chart */
+@media (min-width: 1440px) and (min-height: 820px) and (max-height: 910px) {
+  body.lr-on .app .main { padding: 8px 16px !important; gap: 8px !important; }
+  body.lr-on .app .lr-col { gap: 8px; }
+  body.lr-on .app .card { padding: 8px 16px; gap: 4px; }
+  body.lr-on .app .lr-verdict { padding: 3px 10px; line-height: 18px; }
+
+  body.lr-on .app .hero { gap: 4px; }
+
+  /* Mining & pool: preserve stacked labels and sub-labels */
+  body.lr-on .app #secMP .lr-mp-rows .lr-row { padding: 2px 0; }
+  body.lr-on .app #secMP .lr-mp-rows .lr-row:first-child { padding-top: 0; }
+  body.lr-on .app #secMP .lr-mp-rows .lr-row:last-child { padding-bottom: 0; }
+  body.lr-on .app #secMP .lr-mp-rows .lr-row-l { gap: 0; }
+  body.lr-on .app #secMP .lr-mp-rows .lr-row-k { line-height: 16px; }
+  body.lr-on .app #secMP .lr-mp-rows .lr-row-s { line-height: 14px; }
+
+  body.lr-on .app #secMP > .lr-cfoot { padding-top: 4px; border-top: 1px solid var(--line); }
+
+  body.lr-on .app .lr-cfoot { padding-top: 4px; min-height: 0; }
+  body.lr-on .app .lr-det-btn { padding: 1px 0; line-height: 16px; }
+
+  body.lr-on .app #secLotto { gap: 4px; }
+  body.lr-on .app #secLotto button.lr-stub { padding: 4px 8px; }
+  body.lr-on .app .lr-call { gap: 3px; }
+  body.lr-on .app .lr-call-hd { min-height: 18px; }
+  body.lr-on .app .lr-track-wrap { height: 14px; }
+}
+@media (min-width: 1440px) and (min-height: 911px) {
+  body.lr-on .app #secLotto button.lr-stub { padding: 6px 10px; }
+}
+@media (min-width: 1440px) and (min-height: 911px) and (max-height: 1020px) {
+  body.lr-on .app #secMP .lr-mp-rows .lr-row { padding: 2px 0; }
+  body.lr-on .app #secMP .lr-mp-rows .lr-row-l { gap: 0; }
+  body.lr-on .app .lr-verdict { padding: 4px 10px; }
+  body.lr-on .app #secLotto { gap: 6px; }
+  body.lr-on .app .lr-cfoot { padding-top: 4px; }
+  body.lr-on .app .lr-det-btn { padding: 1px 0; }
+}
+@media (min-width: 1280px) {
+  body.lr-on .app .hero .lr-hero-ch .r { gap: 16px; overflow: visible; }
+  body.lr-on .app .hero .lr-hero-ch .hero-tools { margin: 0 !important; }
+}
+@media (max-width: 767.98px) {
+  body.lr-on .app .hero .chart { height: 150px !important; flex: none !important; min-height: 150px !important; }
+}
+
+/* Responsive Lottery header */
+body.lr-on .app #secLotto > .ch {
+  display: flex; align-items: center; gap: 8px; min-width: 0;
+}
+body.lr-on .app #secLotto > .ch > h2 {
+  flex: 0 0 auto; min-width: max-content; white-space: nowrap;
+  overflow: visible; text-overflow: clip;
+}
+body.lr-on .app #secLotto > .ch > .r {
+  display: flex; align-items: center; justify-content: flex-end;
+  flex: 1 1 0; min-width: 0; gap: 8px; overflow: hidden;
+}
+body.lr-on .app #secLotto #lotMeta {
+  display: block; flex: 0 1 auto; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  text-align: right; direction: ltr;
+}
+body.lr-on .app #secLotto #lotLive,
+body.lr-on .app #secLotto > .ch > .r > button {
+  flex: 0 0 auto; white-space: nowrap;
+}
+@media (max-width: 767.98px) {
+  body.lr-on .app #secLotto #lotMeta .lr-lot-diff { display: none; }
+}
+
+/* Dedicated slot: the notice replaces the best-share label at every width */
+body.lr-on .app #secLotto .lr-call-hd {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; min-width: 0;
+}
+body.lr-on .app #secLotto .lr-call-k { flex: 0 0 auto; white-space: nowrap; }
+body.lr-on .app #secLotto .lr-call-slot {
+  display: grid; grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 20px; height: 20px;
+  width: 190px; flex: 0 1 190px; min-width: 0;
+  position: relative; overflow: hidden;
+}
+body.lr-on .app #secLotto .lr-call-slot > .lr-call-meta,
+body.lr-on .app #secLotto .lr-call-slot > .lr-call-chip {
+  position: relative; inset: auto; top: auto; right: auto;
+  grid-area: 1 / 1; box-sizing: border-box;
+  width: 100%; height: 20px; min-width: 0; margin: 0;
+  font-size: var(--lr-sm); line-height: 18px; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+  transform: none !important; pointer-events: none;
+}
+body.lr-on .app #secLotto .lr-call-slot > .lr-call-meta {
+  display: block; text-align: right; opacity: 1;
+  transition: opacity 90ms ease 90ms;
+}
+body.lr-on .app #secLotto .lr-call-slot > .lr-call-chip {
+  display: flex; align-items: center; justify-content: center;
+  padding: 0 8px; opacity: 0;
+  transition: opacity 90ms ease 0ms;
+}
+body.lr-on .app #secLotto .lr-call-slot.show-toast > .lr-call-meta {
+  opacity: 0; transition: opacity 90ms ease 0ms;
+}
+body.lr-on .app #secLotto .lr-call-slot.show-toast > .lr-call-chip {
+  opacity: 1; transition: opacity 90ms ease 90ms;
+}
+body.lr-reduced-motion .app #secLotto .lr-call-slot > *,
+body.lr-reduced-motion .app #secLotto .lr-call-slot.show-toast > * {
+  transition: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  body.lr-on .app #secLotto .lr-call-slot > *,
+  body.lr-on .app #secLotto .lr-call-slot.show-toast > * {
+    transition: none !important;
+  }
+  body.lr-on .app #secLotto .lr-stub { animation: none !important; }
+}
+
+/* Single-column order: live data first, Controls, then reference Device card last. */
+@media (max-width: 1279.98px) {
+  body.lr-on .app .main { align-items: stretch; }
+  body.lr-on .app .lr-col { display: contents; }
+  body.lr-on .app .hero { order: 1 !important; }
+  body.lr-on .app #secHealth { order: 2 !important; }
+  body.lr-on .app #secMP { order: 3 !important; }
+  body.lr-on .app #secLotto { order: 4 !important; }
+  body.lr-on .app #secControls { order: 5 !important; }
+  body.lr-on .app .main > .feed { order: 6 !important; }
+  body.lr-on .app .card.dev { order: 7 !important; }
+}
+
+/* Desktop: keep the phone-only Device card hidden; if visible, place it last under Controls. */
+@media (min-width: 1280px) {
+  body.lr-on .app .lr-right > #secControls { order: 1; }
+  body.lr-on .app .lr-right > .card.dev { order: 2; }
+}
+
+body.lr-on .app #secLotto > .ch > .r > button {
+  width: auto; min-width: max-content; box-sizing: border-box;
+}
+body.lr-on .app #secLotto > .ch > .r > button svg { flex: none; }
+@media (min-width: 1280px) {
+  body.lr-on .app .lr-right > .card.dev { flex: 0 0 auto; }
+}
+
+/* Miner health: 2x2 inset tiles at every width; no charts. */
+body.lr-on .app #secHealth #lrHealthRows {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px; flex: 0 0 auto; width: 100%; min-width: 0;
+}
+body.lr-on .app #secHealth .lr-health-tile {
+  box-sizing: border-box; min-width: 0;
+  display: flex; flex-direction: column; justify-content: center; gap: 4px;
+  padding: 12px; background: #14171b;
+  border: 1px solid rgba(255,255,255,0.08); border-radius: 8px;
+}
+body.lr-on .app #secHealth .lr-health-tile:focus-visible {
+  outline: 2px solid rgba(245,165,36,0.55); outline-offset: 1px;
+}
+body.lr-on .app #secHealth .lr-ht-head {
+  display: flex; align-items: center; gap: 6px; min-width: 0;
+  color: var(--t2); font-size: var(--lr-md); font-weight: 500; line-height: 18px;
+}
+body.lr-on .app #secHealth .lr-ht-head svg {
+  width: 16px; height: 16px; flex: none; color: var(--t3);
+}
+body.lr-on .app #secHealth .lr-ht-value {
+  display: flex; align-items: baseline; gap: 4px;
+  color: var(--t1); font-size: var(--lr-lg); font-weight: 600;
+  line-height: 24px; letter-spacing: -0.015em;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+body.lr-on .app #secHealth .lr-ht-value .u {
+  color: var(--t2); font-size: var(--lr-sm); font-weight: 500; letter-spacing: 0;
+}
+body.lr-on .app #secHealth .lr-ht-value.warn { color: var(--lr-warn); }
+body.lr-on .app #secHealth .lr-ht-value.bad { color: var(--lr-bad); }
+body.lr-on .app #secHealth .lr-ht-sub {
+  min-width: 0; color: var(--t3); font-size: var(--lr-sm);
+  line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+@media (min-width: 1440px) and (max-height: 910px) {
+  body.lr-on .app #secHealth .lr-health-tile { padding: 8px 12px; }
+}
+@media (max-width: 767.98px) {
+  body.lr-on .app #secHealth .lr-health-tile { padding: 12px 10px; }
+}
+
+/* Mid-width desktop scrolls naturally: keep chip bars at their content height. */
+@media (min-width: 1280px) and (max-width: 1439.98px) {
+  body.lr-on .app #secHealth .lr-chips-block { flex: 1 0 auto; min-height: min-content; }
+}

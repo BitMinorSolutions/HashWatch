@@ -89,6 +89,11 @@ type MinerStats struct {
 	SessionBest      float64          `json:"session_best"`
 	Leaderboard      []ShareRec       `json:"leaderboard"`
 	TicketsAll       float64          `json:"tickets_all"`
+	SharesAll        int64            `json:"shares_all,omitempty"`
+	SharesAllSeeded  bool             `json:"shares_all_seeded,omitempty"`
+	EstimatedDays    int              `json:"estimated_days,omitempty"`
+	EstimatedHashes  float64          `json:"estimated_hashes,omitempty"`
+	EstimatedShares  int64            `json:"estimated_shares,omitempty"`
 	ExpectedAll      float64          `json:"expected_all"`
 	Days             []DayRec         `json:"days"`
 	Blocks           []BlockRec       `json:"blocks"`
@@ -144,6 +149,9 @@ func (s *Stats) get(id string) *MinerStats {
 		}
 		if ms.Badges == nil {
 			ms.Badges = map[string]int64{}
+		}
+		if ms.FirstSeen > 0 || len(ms.Days) > 0 {
+			ms.seedSharesAll(s.Now())
 		}
 		s.m[id] = ms
 	}
@@ -260,6 +268,7 @@ func (s *Stats) observeLocked(ms *MinerStats, id, name string, snap *model.Snaps
 	if ms.FirstSeen == 0 {
 		ms.FirstSeen = now.Unix()
 	}
+	ms.seedSharesAll(now)
 	date := now.Format("2006-01-02")
 	if n := len(ms.Days); n > 0 && ms.Days[n-1].Date != date {
 		p.alerts = append(p.alerts, s.rollover(ms, base, now, fun)...)
@@ -325,6 +334,7 @@ func (s *Stats) observeLocked(ms *MinerStats, id, name string, snap *model.Snaps
 			// Shares found before the first poll after the reboot are included.
 			if bootToday {
 				d.Shares += int64(acc)
+				ms.SharesAll += int64(acc)
 			} else if ms.LastGoodPoll > 0 {
 				// Booted before midnight: only the part since midnight is today's.
 				up := float64(snap.Uptime.Seconds)
@@ -332,9 +342,12 @@ func (s *Stats) observeLocked(ms *MinerStats, id, name string, snap *model.Snaps
 				if up > 0 && since < up {
 					d.Shares += int64(math.Round(acc * since / up))
 				}
+				ms.SharesAll += int64(acc)
 			}
 		case acc > ms.LastAccepted:
-			d.Shares += int64(acc - ms.LastAccepted)
+			delta := int64(acc - ms.LastAccepted)
+			d.Shares += delta
+			ms.SharesAll += delta
 		}
 		ms.LastAccepted, ms.HaveAccepted = acc, true
 	}
@@ -643,7 +656,14 @@ func (ms *MinerStats) addHighlight(h Highlight) {
 // View is what the lottery card needs for one miner.
 type StatsView struct {
 	Leaderboard []ShareRec  `json:"leaderboard"`
-	TicketsAll  float64     `json:"tickets_all"`
+	TicketsAll        float64     `json:"tickets_all"`
+	SharesAll         int64       `json:"shares_all"`
+	EstimatedDays     int         `json:"estimated_days,omitempty"`
+	EstimatedHashes   float64     `json:"estimated_hashes,omitempty"`
+	EstimatedShares   int64       `json:"estimated_shares,omitempty"`
+	LifetimeHashes    float64     `json:"lifetime_hashes"`
+	LifetimeEstimated bool        `json:"lifetime_estimated,omitempty"`
+	LifetimeSince     string      `json:"lifetime_since,omitempty"`
 	TicketsDay  float64     `json:"tickets_today"`
 	ExpectedAll float64     `json:"expected_all"`
 	ExpectedDay float64     `json:"expected_today"`
@@ -668,7 +688,11 @@ func (s *Stats) View(id string, net netdata.Snapshot) StatsView {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ms := s.get(id)
-	v := StatsView{Leaderboard: append([]ShareRec(nil), ms.Leaderboard...), TicketsAll: ms.TicketsAll, ExpectedAll: ms.ExpectedAll,
+	ms.seedSharesAll(now)
+	v := StatsView{Leaderboard: append([]ShareRec(nil), ms.Leaderboard...), TicketsAll: ms.TicketsAll, SharesAll: ms.SharesAll,
+		EstimatedDays: ms.EstimatedDays, EstimatedHashes: ms.EstimatedHashes, EstimatedShares: ms.EstimatedShares,
+		LifetimeHashes: ms.TicketsAll + ms.EstimatedHashes, LifetimeEstimated: ms.EstimatedDays > 0, LifetimeSince: ms.earliestDate(now.Location()),
+		ExpectedAll: ms.ExpectedAll,
 		Blocks: append([]BlockRec(nil), ms.Blocks...), Summaries: append([]Summary(nil), ms.Summaries...), FirstSeen: ms.FirstSeen,
 		Highlights: append([]Highlight(nil), ms.Highlights...)}
 	if n := len(ms.Days); n > 0 && ms.Days[n-1].Date == now.Format("2006-01-02") {

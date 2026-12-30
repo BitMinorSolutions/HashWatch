@@ -580,6 +580,7 @@ async function refresh(full) {
     if (r.data) { const first = !S.data; S.data = r.data; update(first); } else if (full) setTimeout(() => { if (tok === S.liveTok) refresh(true); }, 1500);
     if (r.lottery) { LOTTO.update(); if (typeof MINING !== "undefined") MINING.update(); }
     else if (r.data) loadLotto();
+    window.dispatchEvent(new CustomEvent("hw:live", { detail: { live: r, state: S.state, minerId: S.miner && S.miner.id } }));
     const p = S.pollS || 5, nx = r.next_poll_unix, serverNow = r.server_time || Date.now() / 1000;
     if (hold) { nextIn = 1; rehold = true; }
     else nextIn = nx ? Math.min(p + 2, Math.max(1, Math.ceil(nx + 1.5 - serverNow))) : p;
@@ -1598,11 +1599,11 @@ const DASH = {
       </section>
 
       <section class="vitals lc-vitals" style="--n:1" aria-label="Vitals">
-        <article class="tile"><div class="tl"><span class="lab">${v3ic("thermo")}Temperature</span></div><div class="val"><span id="vTmp" class="sk">0</span><span class="unit">°C</span></div><div class="sub" id="vTmpS">—</div><div class="spark" id="spTmp"></div></article>
-        <article class="tile"><div class="tl"><span class="lab">${v3ic("plug")}Power</span></div><div class="val"><span id="vPow" class="sk">0</span><span class="unit">W</span></div><div class="sub" id="vPowS">—</div><div class="spark" id="spPow"></div></article>
-        <article class="tile"><div class="tl"><span class="lab">${v3ic("leaf")}Efficiency</span></div><div class="val"><span id="vEff" class="sk">0.0</span><span class="unit">J/TH</span></div><div class="sub" id="vEffS">—</div><div class="spark" id="spEff"></div></article>
-        <article class="tile"><div class="tl"><span class="lab">${v3ic("fan")}Fan</span></div><div class="val"><span id="vFan" class="sk">0</span><span class="unit">RPM</span></div><div class="sub" id="vFanS">—</div><div class="spark" id="spFan"></div></article>
-        <article class="tile"><div class="tl"><span class="lab">${v3ic("clock")}Uptime</span></div><div class="val"><span id="vUp" class="sk">0m</span></div><div class="sub" id="vUpS">—</div><div class="spark"></div></article>
+        <article class="tile"><div class="tl"><span class="lab">${v3ic("thermo")}Temperature</span></div><div class="val"><span id="vTmp" class="sk">0</span><span class="unit">°C</span></div><div class="sub" id="vTmpS">—</div></article>
+        <article class="tile"><div class="tl"><span class="lab">${v3ic("plug")}Power</span></div><div class="val"><span id="vPow" class="sk">0</span><span class="unit">W</span></div><div class="sub" id="vPowS">—</div></article>
+        <article class="tile"><div class="tl"><span class="lab">${v3ic("leaf")}Efficiency</span></div><div class="val"><span id="vEff" class="sk">0.0</span><span class="unit">J/TH</span></div><div class="sub" id="vEffS">—</div></article>
+        <article class="tile"><div class="tl"><span class="lab">${v3ic("fan")}Fan</span></div><div class="val"><span id="vFan" class="sk">0</span><span class="unit">RPM</span></div><div class="sub" id="vFanS">—</div></article>
+        <article class="tile"><div class="tl"><span class="lab">${v3ic("clock")}Uptime</span></div><div class="val"><span id="vUp" class="sk">0m</span></div><div class="sub" id="vUpS">—</div></article>
       </section>
 
       <section class="card mining" id="secMining" style="--n:2">
@@ -1642,7 +1643,6 @@ const DASH = {
       <section class="card therm" id="secTemps" style="--n:5">
         <div class="ch"><h2>${v3ic("thermo")}Thermals</h2><div class="r"><span class="legend" id="thermLegend"></span></div></div>
         <div class="tbody">
-          <div class="tchart" id="tChart"></div>
           <div class="cwrap" id="chipWrap"></div>
         </div>
         <div class="tfoot" id="thermFoot"></div>
@@ -1801,21 +1801,17 @@ const DASH = {
 
     setV("vTmp", off ? "—" : isNum(t.max) ? fmt(t.max, 0) : "—");
     if ($("#vTmpS")) $("#vTmpS").innerHTML = off ? "—" : `avg <b>${isNum(t.avg) ? fmt(t.avg, 0) + "°" : "—"}</b> · target <b>${Math.round(tgtOf())}°</b>`;
-    if ($("#spTmp")) $("#spTmp").innerHTML = off ? "" : v3Spark(recent("tmax", secs), "#f08a3c", { target: tgtOf() });
 
     setV("vPow", off ? "—" : isNum(p.watts) ? fmt(p.watts, 0) : "—");
     if ($("#vPowS")) $("#vPowS").innerHTML = off ? "—" : `<span class="mw-power-part"><b>${isNum(p.voltage_v) ? '<span class="mw-voltage-full">' + fmt(p.voltage_v, 2) + ' V</span><span class="mw-voltage-short">' + fmt(p.voltage_v, 0) + ' V</span>' : "—"}</b></span> <span class="mw-power-part">· MPO ${isNum(p.mpo_w) ? fmt(p.mpo_w, 0) + " W" : "—"}</span>`;
     if ($("#vPowS")) $("#vPowS").title = off ? "" : (isNum(p.voltage_v) ? fmt(p.voltage_v, 2) + " V" : "—") + " · MPO " + (isNum(p.mpo_w) ? fmt(p.mpo_w, 0) + " W" : "—");
-    if ($("#spPow")) $("#spPow").innerHTML = off ? "" : v3Spark(recent("w", secs), "#c9cdd4");
 
     setV("vEff", off ? "—" : isNum(eff) ? fmt(eff, 1) : "—");
     if ($("#vEffS")) $("#vEffS").innerHTML = off ? "—" : `<b>${isNum(ghw) ? fmt(ghw, 1) : "—"}</b> GH/W`;
-    if ($("#spEff")) $("#spEff").innerHTML = off ? "" : v3Spark(recent(histEff, secs), "#3ccf8e");
 
     setV("vFan", off ? "—" : isNum(fn.rpm) ? fmt(fn.rpm, 0) : "—");
     const fanMode = (S.liveFan && S.liveFan.mode === "cooler") ? "Cooler" : "Auto";
     if ($("#vFanS")) $("#vFanS").innerHTML = off ? "—" : `<b>${isNum(fn.percent) ? fmt(fn.percent, 0) + "%" : "—"}</b> · ${fanMode}`;
-    if ($("#spFan")) $("#spFan").innerHTML = off ? "" : v3Spark(recent("rpm", secs), "#6fb3d9");
 
     setV("vUp", off ? "—" : mwUptime(u));
     const sinceUnix = u.seconds ? Math.round(Date.now() / 1000 - u.seconds) : 0;
@@ -1983,7 +1979,6 @@ const DASH = {
   drawCharts: () => {
     requestAnimationFrame(() => {
       v3HeroChart($("#heroChart"));
-      v3TempChart($("#tChart"));
     });
   },
 
@@ -2469,7 +2464,7 @@ VIEWS.settings = {
     if (isUser()) return userSettingsHTML();
     if (isView()) return `<div class="banner">${ic("eye", "sm")}<div><b>View-only access.</b> You can watch everything, but the owner's settings, controls and sharing can't be changed from here.</div></div>
       <div class="cols set-cols"><div class="span-7 set-col"><section class="panel panel-pad" id="funSet">${skList(200)}</section></div>
-      <div class="span-5 set-col"><section class="panel panel-pad">${setH("info", "About", TAG ? esc(TAG) : "")}<p class="t2" style="margin:0;font-size:13.5px;line-height:1.55">${esc(APP)} ${esc(st.version || "")} · view-only.</p>
+      <div class="span-5 set-col"><section class="panel panel-pad" id="displaySet"></section><section class="panel panel-pad">${setH("info", "About", TAG ? esc(TAG) : "")}<p class="t2" style="margin:0;font-size:13.5px;line-height:1.55">${esc(APP)} ${esc(st.version || "")} · view-only.</p>
         <button class="btn ghost block" id="so" style="margin-top:16px">${ic("log-out", "sm")}Sign out</button></section></div></div>`;
     return `${locked ? `<div class="banner">${ic("lock", "sm")}<div><b>Read-only preview.</b> Settings, sharing and alert switches are locked here. In your own copy of ${esc(APP)} they all work.</div></div>` : ""}
     <div class="cols set-cols">
@@ -2484,6 +2479,7 @@ VIEWS.settings = {
         <section class="panel panel-pad" id="ntfySet"><div class="sk" style="height:220px"></div></section>
       </div>
       <div class="span-5 set-col">
+        <section class="panel panel-pad" id="displaySet"></section>
         <section class="panel panel-pad">${setH("server", "Miners", "")}
           <div class="list">${(st.miners || []).map(m => `<div class="row-kv"><span style="flex-direction:column;align-items:flex-start;gap:0"><b style="color:var(--t1);font-weight:550">${esc(m.name)}</b><span class="mono t3">${m.kind === "remote" ? "preview source" : esc(m.host + ":" + (m.port || 4028))}</span></span>${locked ? "" : `<button class="btn danger sm" data-del="${esc(m.id)}">Remove</button>`}</div>`).join("")}</div>
           ${locked ? "" : `<details class="disclose"><summary>${ic("plus", "sm")}Add a miner</summary><form id="a-form" autocomplete="off" style="padding-top:12px">${minerForm("a")}</form></details>`}</section>
@@ -2505,7 +2501,7 @@ VIEWS.settings = {
   wire: () => {
     const st = S.state, locked = st.locked;
     if (isUser()) return userSettingsWire();
-    if (isView()) { $("#so").onclick = async () => { await api("/api/logout", { method: "POST", body: {} }); boot(); }; loadFeatures(); return; }
+    if (isView()) { $("#so").onclick = async () => { await api("/api/logout", { method: "POST", body: {} }); boot(); }; displaySetUI(); loadFeatures(); return; }
     $$("[data-del]").forEach(b => b.onclick = async () => { if (!await confirmDialog("Remove this miner?", "Its chart history is deleted too.", "Remove")) return;
       try { await api("/api/miners/" + encodeURIComponent(b.dataset.del), { method: "DELETE", headers: { "Content-Type": "application/json" } }); boot(); } catch (e) { toast(e.message, "bad"); } });
     if (!locked) {
@@ -2526,7 +2522,7 @@ VIEWS.settings = {
       root.innerHTML = `<div class="center"><div class="auth view"><img class="auth-logo" src="/assets/icons/icon-192.png" alt="">${TAG ? `<div class="auth-tag">${esc(APP)} · ${esc(TAG)}</div>` : ""}
         <h1>${esc(APP)} has stopped</h1><p class="lead">You can close this tab. To start it again, open ${esc(APP)} from Applications (or run it again).</p></div></div>`;
     };
-    S.remForm = false; remoteLoad(); alertsSetUI(); ntfyLoad(); secLoad(); sessLoad(); usersLoad(); S.rules = null; autoSetUI(); funSetUI(); accessUI(); updateSetUI(); loadFeatures();
+    S.remForm = false; displaySetUI(); remoteLoad(); alertsSetUI(); ntfyLoad(); secLoad(); sessLoad(); usersLoad(); S.rules = null; autoSetUI(); funSetUI(); accessUI(); updateSetUI(); loadFeatures();
     const q = location.hash.split("?")[1]; if (q) setTimeout(() => { const t = $({ alerts: "#alertsSet", ntfy: "#ntfySet", remote: "#remoteSet", auto: "#autoFeat", security: "#secSet" }[q] || null); if (t) t.scrollIntoView({ block: "start", behavior: "smooth" }); }, 120);
   },
 };
@@ -3285,7 +3281,7 @@ const opt = (k) => !(S.state && S.state.optional && S.state.optional[k] === fals
 
 async function loadLotto() {
   if (!S.miner || !$("#secLotto")) return;
-  try { S.lot = await api("/api/lottery?miner=" + encodeURIComponent(S.miner.id)); LOTTO.update(); if (typeof MINING !== "undefined") MINING.update(); } catch (e) {}
+  try { S.lot = await api("/api/lottery?miner=" + encodeURIComponent(S.miner.id)); LOTTO.update(); if (typeof MINING !== "undefined") MINING.update(); window.dispatchEvent(new CustomEvent("hw:lotto", { detail: { lottery: S.lot, minerId: S.miner && S.miner.id } })); } catch (e) {}
 }
 async function loadFeatures() {
   clearTimeout(S.featT);
@@ -3661,10 +3657,12 @@ function userSettingsHTML() {
           <label class="f" for="mpN">New password</label><input class="input" id="mpN" type="password" autocomplete="new-password" aria-describedby="mpH">
           <div class="fld-msg hint" id="mpH">At least 10 characters</div>
           <div class="fld-msg" id="mpE" role="alert" hidden></div><button class="btn ghost block" style="margin-top:12px">Update password</button></form></section>
+      <section class="panel panel-pad" id="displaySet"></section>
       <section class="panel panel-pad">${setH("info", "About", TAG ? esc(TAG) : "")}<p class="t2" style="margin:0;font-size:13.5px;line-height:1.55">${esc(APP)} ${esc(st.version || "")} · signed in as ${esc(me)}.</p>
         <button class="btn ghost block" id="so" style="margin-top:16px">${ic("log-out", "sm")}Sign out</button></section></div></div>`;
 }
 function userSettingsWire() {
+  displaySetUI();
   $("#so").onclick = async () => { await api("/api/logout", { method: "POST", body: {} }); boot(); };
   $("#mpF").onsubmit = async (e) => {
     e.preventDefault();
@@ -3804,6 +3802,43 @@ function autoSetUI() {
   rulesEl.oninput = (e) => { const r = e.target.closest(".rule"); if (r && e.target.dataset.k) S.rules[+r.dataset.i][e.target.dataset.k] = e.target.value; };
   tog("addRule", () => { S.rules.push({ days: [1, 2, 3, 4, 5], start: "09:00", end: "17:00", mode: "high" }); autoSetUI(); });
   tog("saveSched", () => put({ schedule: sched(sc.on) }, "Schedule saved", "save"));
+}
+
+/* ---------------- settings: Display (°C / °F) ---------------- */
+function hwTempUnit() {
+  const local = LS.get("hw_temp_unit", "");
+  if (local === "f" || local === "c") return local;
+  const srv = S.state && S.state.temp_unit;
+  return srv === "f" ? "f" : "c";
+}
+window.hwTempUnit = hwTempUnit;
+function displaySetUI() {
+  const el = $("#displaySet"); if (!el) return;
+  const cur = hwTempUnit();
+  const canSaveServer = !!(S.state && !S.state.locked && !isView() && !isUser());
+  el.innerHTML = setH("thermometer", "Display", "Temperature units shown across the dashboard.") +
+    `<div class="toggles"><div class="tg-row"><div class="tg-ic">${ic("thermometer", "sm")}</div><div class="tg-t"><b>Temperature unit</b><span>Miner reports Celsius; °F converts everywhere on screen.</span></div><div class="seg sm" id="tempUnitSeg" role="radiogroup" aria-label="Temperature unit"><button type="button" data-u="c" class="${cur === "c" ? "on" : ""}" aria-pressed="${cur === "c"}">°C</button><button type="button" data-u="f" class="${cur === "f" ? "on" : ""}" aria-pressed="${cur === "f"}">°F</button></div></div></div>`;
+  const segEl = $("#tempUnitSeg");
+  if (segEl) {
+    seg(segEl);
+    segEl.onclick = async (e) => {
+      const b = e.target.closest("[data-u]"); if (!b) return;
+      const u = b.dataset.u === "f" ? "f" : "c";
+      LS.set("hw_temp_unit", u);
+      if (S.state) S.state.temp_unit = u;
+      window.dispatchEvent(new CustomEvent("hw:tempunit", { detail: u }));
+      if (canSaveServer) {
+        try {
+          const r = await api("/api/prefs", { method: "POST", body: { temp_unit: u } });
+          if (r && r.temp_unit && S.state) S.state.temp_unit = r.temp_unit;
+          toast("Temperatures set to " + (u === "f" ? "°F" : "°C"));
+        } catch (err) { toast(err.message, "bad"); }
+      } else {
+        toast("Temperatures set to " + (u === "f" ? "°F" : "°C"));
+      }
+      displaySetUI();
+    };
+  }
 }
 
 /* ---------------- settings: Wi-Fi access + gentle polling ---------------- */
