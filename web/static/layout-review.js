@@ -267,6 +267,10 @@
       if (lab) {
         const hd = document.createElement("div");
         hd.className = "lr-guess-hd";
+        // The drawer already has a "Guesses this round" heading; keep only the bolt.
+        for (const n of [...lab.childNodes]) {
+          if (n.nodeType === Node.TEXT_NODE) n.remove();
+        }
         lab.before(hd);
         hd.appendChild(lab);
         hd.appendChild(miles);
@@ -395,7 +399,7 @@
       drawer.setAttribute("role", "dialog");
       drawer.setAttribute("aria-modal", "true");
       drawer.innerHTML =
-        '<div class="lr-drawer-hd"><div><h3 id="lrDrawerTitle">Details</h3><p id="lrDrawerSub"></p></div><button type="button" class="lr-drawer-x" id="lrDrawerClose" aria-label="Close details">×</button></div>' +
+        '<div class="lr-drawer-hd"><div><h3 id="lrDrawerTitle">Details</h3><p id="lrDrawerSub"></p></div><button type="button" class="lr-drawer-x" id="lrDrawerClose" aria-label="Close details"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 3l18 18M21 3L3 21"/></svg></button></div>' +
         '<div class="lr-drawer-body" id="lrDrawerBody"></div>';
       const pop = document.createElement("div");
       pop.className = "lr-pop";

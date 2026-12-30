@@ -1156,3 +1156,134 @@ body.lr-on .app .dash-offline {
     margin: 0; font-size: var(--lr-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
 }
+
+/* Large desktop: use the available card height instead of leaving empty bands. */
+@media (min-width: 1600px) and (min-height: 820px) {
+  body.lr-on .app #secHealth #lrChipsBlock {
+    flex: 1 1 0; min-height: 0; justify-content: flex-start;
+  }
+  body.lr-on .app #secHealth #lrChipsBlock .cwrap {
+    flex: 1 1 0; min-height: 0; gap: 12px;
+  }
+  body.lr-on .app #secHealth #lrChipsBlock .chead { flex: none; }
+  body.lr-on .app #secHealth #lrChipsBlock .cbars {
+    flex: 1 1 0; min-height: 0; align-items: stretch;
+    grid-template-rows: minmax(0, 1fr); padding-top: 12px;
+  }
+  body.lr-on .app #secHealth #lrChipsBlock .cb {
+    min-height: 0; height: 100%; gap: 6px;
+  }
+  body.lr-on .app #secHealth #lrChipsBlock .cb .cbt {
+    flex: 1 1 0 !important; height: auto !important; min-height: 24px !important;
+    width: 16px !important;
+  }
+  body.lr-on .app #secHealth #lrChipsBlock .cb .cv,
+  body.lr-on .app #secHealth #lrChipsBlock .cb .ci { flex: none; }
+  body.lr-on .app #secHealth > .lr-cfoot,
+  body.lr-on .app #secMP > .lr-cfoot { flex: none; margin-top: 0; }
+
+  body.lr-on .app #secMP #lrMpRows {
+    display: flex; flex-direction: column; flex: 1 1 auto;
+    min-height: 0; justify-content: space-between;
+  }
+  body.lr-on .app #secMP #lrMpRows > .lr-row { flex: none; }
+
+  body.lr-on .app #secHealth #lrHealthRows { gap: 12px; }
+  body.lr-on .app #secHealth .lr-health-tile { padding: 16px 20px; gap: 6px; }
+  body.lr-on .app #secHealth .lr-health-tile .lr-ht-value {
+    font-size: var(--lr-xl); line-height: 44px;
+  }
+  body.lr-on .app #secHealth .lr-health-tile .lr-ht-value .u { font-size: var(--lr-md); }
+}
+
+/* 1512px-class laptops have the same empty bands; keep their 20px tile values. */
+@media (min-width: 1500px) and (max-width: 1599.98px) and (min-height: 921px) {
+  body.lr-on .app #secHealth #lrChipsBlock {
+    flex: 1 1 0; min-height: 0; justify-content: flex-start;
+  }
+  body.lr-on .app #secHealth #lrChipsBlock .cwrap {
+    flex: 1 1 0; min-height: 0; gap: 12px;
+  }
+  body.lr-on .app #secHealth #lrChipsBlock .chead { flex: none; }
+  body.lr-on .app #secHealth #lrChipsBlock .cbars {
+    flex: 1 1 0; min-height: 0; align-items: stretch;
+    grid-template-rows: minmax(0, 1fr); padding-top: 12px;
+  }
+  body.lr-on .app #secHealth #lrChipsBlock .cb {
+    min-height: 0; height: 100%; gap: 6px;
+  }
+  body.lr-on .app #secHealth #lrChipsBlock .cb .cbt {
+    flex: 1 1 0 !important; height: auto !important; min-height: 24px !important;
+    width: 14px !important;
+  }
+  body.lr-on .app #secHealth #lrChipsBlock .cb .cv,
+  body.lr-on .app #secHealth #lrChipsBlock .cb .ci { flex: none; }
+  body.lr-on .app #secHealth > .lr-cfoot,
+  body.lr-on .app #secMP > .lr-cfoot { flex: none; margin-top: 0; }
+
+  body.lr-on .app #secMP #lrMpRows {
+    display: flex; flex-direction: column; flex: 1 1 auto;
+    min-height: 0; justify-content: space-between;
+  }
+  body.lr-on .app #secMP #lrMpRows > .lr-row { flex: none; }
+
+  body.lr-on .app #secHealth #lrHealthRows { gap: 10px; }
+  body.lr-on .app #secHealth .lr-health-tile { padding: 16px; }
+}
+
+/* Mining details: bolt and milestone choices share one row. */
+body.lr-on .app #lrDrawer #lrDGuessBox .lr-guess-hd {
+  display: flex; align-items: center; gap: 8px;
+}
+body.lr-on .app #lrDrawer #lrDGuessBox .lr-guess-hd > .lab {
+  flex: none; width: auto; min-width: 0;
+}
+body.lr-on .app #lrDrawer #lrDGuessBox .lr-guess-hd > #mineMiles {
+  margin-top: 0; min-width: 0;
+}
+
+/* Phone miner selector: content-sized pills; shrink only when needed. */
+body.lr-on .app[data-d="iphone"] .top #minerBar {
+  display: flex; flex-wrap: nowrap; width: fit-content; max-width: 100%;
+  align-self: flex-start; justify-content: flex-start;
+}
+body.lr-on .app[data-d="iphone"] .top #minerBar .mc {
+  flex: 0 1 auto; width: auto; min-width: 0; max-width: 100%;
+  box-sizing: border-box; gap: 6px;
+}
+body.lr-on .app[data-d="iphone"] .top #minerBar .mc .nm {
+  flex: 0 1 auto; min-width: 0; max-width: none;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+body.lr-on .app[data-d="iphone"] .top #minerBar .mc .hr {
+  flex: none; margin-left: 2px;
+}
+body.lr-on .app[data-d="iphone"] .top #minerBar .mc .dot { flex: none; }
+
+/* Drawer close target and icon; override the generic button reset. */
+body.lr-on .app #lrDrawer .lr-drawer-hd #lrDrawerClose {
+  box-sizing: border-box; flex: none;
+  width: 32px; height: 32px; min-width: 32px; min-height: 32px;
+  padding: 0; margin: 0; border: 0; border-radius: 8px;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--t2); font-size: 16px; line-height: 1; cursor: pointer;
+}
+body.lr-on .app #lrDrawer .lr-drawer-hd #lrDrawerClose svg {
+  width: 16px; height: 16px; flex: none; color: var(--t2);
+  fill: none; stroke: currentColor;
+}
+body.lr-on .app #lrDrawer .lr-drawer-hd #lrDrawerClose:hover {
+  background: rgba(255,255,255,0.06); color: var(--t1);
+}
+body.lr-on .app #lrDrawer .lr-drawer-hd #lrDrawerClose:hover svg { color: var(--t1); }
+body.lr-on .app #lrDrawer .lr-drawer-hd #lrDrawerClose:focus-visible {
+  outline: 2px solid var(--t2); outline-offset: 2px;
+}
+body.lr-on .app[data-d="iphone"] #lrDrawer .lr-drawer-hd #lrDrawerClose {
+  width: 44px; height: 44px; min-width: 44px; min-height: 44px;
+}
+@media (max-width: 767.98px) {
+  body.lr-on .app #lrDrawer .lr-drawer-hd #lrDrawerClose {
+    width: 44px; height: 44px; min-width: 44px; min-height: 44px;
+  }
+}
