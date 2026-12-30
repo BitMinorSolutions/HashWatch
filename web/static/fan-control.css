@@ -1,0 +1,490 @@
+/* HashWatch v0.9.20 — inline fan control. Load after app.css and layout-review.css. */
+body.lr-on .app #secControls.fc-on {
+  --fc-t1: #f3f4f6;
+  --fc-t2: #9aa1ab;
+  --fc-t3: #646b75;
+  font-family: Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+body.lr-on .app #secControls.fc-on :is(#ctlFanRow, #fanCooler, #fanAutoInfo, #fanSkeleton) [hidden],
+body.lr-on .app #secControls.fc-on #ctlFanRow[hidden],
+body.lr-on .app #secControls.fc-on #ctlFanRow #fanSeg[hidden],
+body.lr-on .app #secControls.fc-on #ctlFanRow #fanLock[hidden],
+body.lr-on .app #secControls.fc-on #fanCooler[hidden],
+body.lr-on .app #secControls.fc-on #fanAutoInfo[hidden],
+body.lr-on .app #secControls.fc-on #fanMsg[hidden] { display: none !important; }
+
+body.lr-on .app #secControls.fc-on > :is(#ctlFanRow, #fanCooler, #fanAutoInfo, #fanSkeleton) {
+  flex: none;
+  box-sizing: border-box;
+  min-width: 0;
+}
+body.lr-on .app #secControls.fc-on #ctlFanRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  align-items: center;
+}
+body.lr-on .app #secControls.fc-on #ctlFanRow > .cl {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  line-height: 20px;
+}
+body.lr-on .app #secControls.fc-on #ctlFanRow > .cl > b {
+  flex: none;
+  color: var(--fc-t1);
+  font-size: 14px;
+  font-weight: 500;
+}
+body.lr-on .app #secControls.fc-on #ctlFanNow {
+  margin-left: auto;
+  color: var(--fc-t2);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+body.lr-on .app #secControls.fc-on #ctlFanNow .fc-mode { color: var(--fc-t1); font-weight: 600; }
+body.lr-on .app #secControls.fc-on #ctlFanNow .fc-dot { color: var(--fc-t3); }
+
+body.lr-on .app #secControls.fc-on #fanSeg {
+  display: flex;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 2px;
+  gap: 2px;
+  border: 1px solid rgba(255,255,255,.06);
+  border-radius: 8px;
+  background: #0e1013;
+}
+body.lr-on .app #secControls.fc-on #fanSeg > button {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 26px;
+  min-height: 0;
+  margin: 0;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--fc-t2);
+  font: 500 14px/26px Geist, system-ui, sans-serif;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background .16s, color .16s;
+}
+body.lr-on .app #secControls.fc-on #fanSeg > button.on {
+  background: #2a2f37;
+  color: var(--fc-t1);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 1px 2px rgba(0,0,0,.45);
+}
+body.lr-on .app #secControls.fc-on #fanSeg > button.fc-draft {
+  background: rgba(245,165,36,.12);
+  color: #ffc35c;
+  box-shadow: inset 0 0 0 1px rgba(245,165,36,.55);
+}
+body.lr-on .app #secControls.fc-on #fanSeg > button:hover:not(:disabled) { color: var(--fc-t1); }
+
+body.lr-on .app #secControls.fc-on #fanCooler.fc {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid rgba(255,255,255,.07);
+  border-radius: 10px;
+  background: #14171b;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.025);
+  transition: border-color .16s;
+}
+body.lr-on .app #secControls.fc-on:is([data-fan-state="dirty"], [data-fan-state="draft"]) #fanCooler.fc {
+  border-color: rgba(245,165,36,.38);
+}
+body.lr-on .app #secControls.fc-on[data-fan-state="error"] #fanCooler.fc {
+  border-color: rgba(240,99,99,.45);
+}
+body.lr-on .app #secControls.fc-on .fc-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  min-height: 20px;
+}
+body.lr-on .app #secControls.fc-on .fc-temp,
+body.lr-on .app #secControls.fc-on .fc-status,
+body.lr-on .app #secControls.fc-on .fc-readout {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--fc-t2);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+body.lr-on .app #secControls.fc-on .fc-temp > i {
+  display: block;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+body.lr-on .app #secControls.fc-on .fc-temp > span,
+body.lr-on .app #secControls.fc-on .fc-status > span { font-size: 12px; white-space: nowrap; }
+body.lr-on .app #secControls.fc-on .fc-status > span { overflow: hidden; text-overflow: ellipsis; }
+body.lr-on .app #secControls.fc-on .fc-temp > b {
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+body.lr-on .app #secControls.fc-on .fc-status.error,
+body.lr-on .app #secControls.fc-on .fc-auto-msg.error { color: #f06363; font-weight: 500; }
+body.lr-on .app #secControls.fc-on .fc-status.offline { color: #f0b44c; }
+body.lr-on .app #secControls.fc-on .fc-status.applying { color: #ffc35c; }
+
+body.lr-on .app #secControls.fc-on .fc-readout { margin-left: auto; flex: none; }
+body.lr-on .app #secControls.fc-on #fanReadLabel { font-size: 12px; color: var(--fc-t2); }
+body.lr-on .app #secControls.fc-on #fanPctVal {
+  min-width: 34px;
+  text-align: right;
+  color: var(--fc-t1);
+  font: 650 14px/20px Geist, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.01em;
+}
+body.lr-on .app #secControls.fc-on .fc-readout.pending #fanPctVal { color: #ffc35c; }
+body.lr-on .app #secControls.fc-on .fc-readout.pending::after {
+  content: "pending";
+  padding: 0 5px;
+  border-radius: 4px;
+  background: rgba(245,165,36,.12);
+  color: #f5a524;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+}
+body.lr-on .app #secControls.fc-on[data-fan-state="draft"] .fc-readout.pending::after,
+body.lr-on .app #secControls.fc-on[data-fan-state="applying"] .fc-readout.pending::after { display: none; }
+
+body.lr-on .app #secControls.fc-on .fc-bottom {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+body.lr-on .app #secControls.fc-on #fanCooler .fc-slider {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 28px;
+}
+body.lr-on .app #secControls.fc-on .fc-end {
+  flex: none;
+  color: var(--fc-t2);
+  font: 400 12px/16px 'Geist Mono', ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+body.lr-on .app #secControls.fc-on #fanPct {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1 1 0;
+  width: 100%;
+  min-width: 64px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+body.lr-on .app #secControls.fc-on #fanCooler .fc-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+body.lr-on .app #secControls.fc-on #fanCooler :is(#fanBack, #fanApply) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 28px;
+  min-height: 0;
+  margin: 0;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(255,255,255,.10);
+  background: #1b1f25;
+  color: var(--fc-t1);
+  font: 550 12px/16px Geist, system-ui, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .16s, border-color .16s, color .16s;
+}
+body.lr-on .app #secControls.fc-on #fanCooler #fanBack {
+  background: transparent;
+  color: var(--fc-t2);
+}
+body.lr-on .app #secControls.fc-on #fanCooler #fanApply {
+  position: relative;
+  min-width: 64px;
+  gap: 6px;
+}
+body.lr-on .app #secControls.fc-on #fanCooler #fanApply.active {
+  background: #f5a524;
+  border-color: #f5a524;
+  color: #1a1205;
+  font-weight: 650;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.25);
+}
+body.lr-on .app #secControls.fc-on #fanCooler #fanApply.active:hover:not(:disabled) { background: #ffc35c; border-color: #ffc35c; }
+body.lr-on .app #secControls.fc-on #fanCooler #fanBack:hover:not(:disabled) { background: rgba(255,255,255,.05); color: var(--fc-t1); }
+
+body.lr-on .app #secControls.fc-on #fanCooler #fanApply:disabled:not(.active) {
+  background: #1b1f25;
+  border-color: rgba(255,255,255,.06);
+  color: var(--fc-t3);
+  opacity: 1;
+}
+body.lr-on .app #secControls.fc-on :is(#fanSeg, #fanCooler) :is(button,input):disabled { cursor: default; }
+body.lr-on .app #secControls.fc-on[data-fan-state="offline"] #fanCooler :is(.fc-slider, .fc-actions, .fc-readout),
+body.lr-on .app #secControls.fc-on[data-fan-state="offline"] #fanSeg {
+  opacity: .45;
+}
+body.lr-on .app #secControls.fc-on[data-fan-state="applying"] #fanCooler :is(.fc-slider, #fanBack),
+body.lr-on .app #secControls.fc-on[data-fan-state="applying"] #fanSeg { opacity: .5; }
+body.lr-on .app #secControls.fc-on[data-fan-state="applying"] #fanCooler #fanApply.active { cursor: progress; }
+
+body.lr-on .app #secControls.fc-on :is(#fanSeg button, #fanCooler button):focus-visible {
+  outline: 2px solid #ffc35c;
+  outline-offset: 2px;
+  border-radius: 5px;
+}
+
+body.lr-on .app #secControls.fc-on #fanAutoInfo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 28px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: #14171b;
+  border: 1px solid rgba(255,255,255,.05);
+}
+body.lr-on .app #secControls.fc-on .fc-auto-msg {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fc-t2);
+  font-size: 12px;
+  line-height: 18px;
+  text-align: right;
+}
+body.lr-on .app #secControls.fc-on .fc-auto-msg.offline { color: #f0b44c; }
+
+body.lr-on .app #secControls.fc-on #fanLock {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  color: var(--fc-t2);
+  font-size: 12px;
+  line-height: 18px;
+}
+body.lr-on .app #secControls.fc-on #fanLock svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.fc-spin {
+  display: inline-block;
+  flex: none;
+  width: 11px;
+  height: 11px;
+  box-sizing: border-box;
+  border: 1.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: fcSpin .7s linear infinite;
+}
+body.lr-on .app #secControls.fc-on #fanSkeleton {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+  min-height: 74px;
+  padding: 12px;
+  border-radius: 10px;
+  background: #14171b;
+  border: 1px solid rgba(255,255,255,.07);
+}
+body.lr-on .app #secControls.fc-on .fc-skel {
+  display: block;
+  height: 8px;
+  border-radius: 5px;
+  background: linear-gradient(90deg,#1b1f25,#2a2f37,#1b1f25);
+  background-size: 200% 100%;
+  animation: fcShimmer 1.4s linear infinite;
+}
+body.lr-on .app #secControls.fc-on #fanSkeleton .fc-skel:first-child { width: 55%; }
+body.lr-on .app #secControls.fc-on .fc-skel-text { width: 144px; height: 12px; }
+@keyframes fcSpin { to { transform: rotate(360deg); } }
+@keyframes fcShimmer { to { background-position: -200% 0; } }
+
+/* Desktop: put each label beside its selector to recover vertical space. */
+@media (min-width: 1280px) {
+  body.lr-on .app #secControls.fc-on > .crow:is(#ctlFanRow, :has(#wsSeg)) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 232px;
+    align-items: center;
+    gap: 12px;
+    padding-top: 6px;
+    padding-bottom: 0;
+  }
+  body.lr-on .app #secControls.fc-on > .crow:has(#wsSeg) {
+    grid-template-columns: minmax(0, 1fr) 292px;
+    padding-top: 0;
+  }
+  body.lr-on .app #secControls.fc-on > .crow:is(#ctlFanRow, :has(#wsSeg)) > .cl {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    width: 100%;
+    line-height: 18px;
+  }
+  body.lr-on .app #secControls.fc-on :is(#ctlFanNow, #ctlWsNow) {
+    margin-left: 0;
+    color: var(--fc-t2);
+    white-space: nowrap;
+  }
+  body.lr-on .app #secControls.fc-on > .crow #wsSeg > button { height: 26px; }
+  body.lr-on .app #secControls.fc-on #ctlFanRow.fc-readonly { grid-template-columns: minmax(0, 1fr); }
+  body.lr-on .app #secControls.fc-on #ctlFanRow.fc-readonly #ctlFanNow { margin-left: auto; }
+}
+
+@media (min-width: 1280px) and (max-height: 910px) {
+  body.lr-on .app #secControls.fc-on {
+    gap: 5px;
+    padding-top: 9px;
+    padding-bottom: 9px;
+  }
+  body.lr-on .app #secControls.fc-on #fanCooler.fc {
+    gap: 2px;
+    padding: 6px 10px;
+  }
+  body.lr-on .app #secControls.fc-on > #ctlLightRow { padding-top: 6px; }
+  body.lr-on .app #secControls.fc-on > .autos { padding-top: 4px !important; }
+  body.lr-on .app #secControls.fc-on > .devmini { padding-top: 5px; }
+}
+
+@media (min-width: 1600px) {
+  body.lr-on .app #secControls.fc-on > .crow:is(#ctlFanRow, :has(#wsSeg)) {
+    grid-template-columns: minmax(0, 1fr) 320px;
+    padding-top: 10px;
+  }
+  body.lr-on .app #secControls.fc-on #fanCooler.fc { padding: 12px; gap: 8px; }
+  body.lr-on .app #secControls.fc-on #fanCooler .fc-slider,
+  body.lr-on .app #secControls.fc-on #fanPct { min-height: 32px; height: 32px; }
+  body.lr-on .app #secControls.fc-on #fanCooler :is(#fanBack,#fanApply),
+  body.lr-on .app #secControls.fc-on #fanSeg > button { height: 32px; line-height: 32px; font-size: 13px; }
+  body.lr-on .app #secControls.fc-on #ctlFanRow.fc-readonly { grid-template-columns: minmax(0,1fr); }
+}
+
+/* Narrower two-column desktop: keep labels readable by giving Fan text its own priority. */
+@media (min-width: 1280px) and (max-width: 1399.98px) {
+  body.lr-on .app #secControls.fc-on > .crow#ctlFanRow { grid-template-columns: minmax(0,1fr) 160px; gap: 8px; }
+  body.lr-on .app #secControls.fc-on > .crow:has(#wsSeg) { grid-template-columns: minmax(0,1fr) 222px; gap: 8px; }
+  body.lr-on .app #secControls.fc-on .fc-bottom { gap: 8px; }
+}
+
+/* iPhone and other narrow / touch layouts. */
+@media (max-width: 767.98px) {
+  body.lr-on .app #secControls.fc-on #ctlFanRow { gap: 8px; }
+  body.lr-on .app #secControls.fc-on #fanSeg { padding: 2px; }
+  body.lr-on .app #secControls.fc-on #fanSeg > button {
+    height: 44px;
+    min-height: 44px;
+    min-width: 44px;
+    line-height: 44px;
+    font-size: 14px;
+  }
+  body.lr-on .app #secControls.fc-on #fanSeg > button::before { display: none; }
+  body.lr-on .app #secControls.fc-on #fanCooler.fc {
+    gap: 4px;
+    padding: 10px;
+  }
+  body.lr-on .app #secControls.fc-on .fc-bottom {
+    display: grid;
+    grid-template-columns: minmax(0,1fr);
+    gap: 4px;
+  }
+  body.lr-on .app #secControls.fc-on #fanCooler .fc-slider {
+    width: 100%;
+    min-height: 44px;
+    gap: 10px;
+  }
+  body.lr-on .app #secControls.fc-on #fanPct {
+    height: 44px;
+    min-height: 44px;
+  }
+  body.lr-on .app #secControls.fc-on #fanCooler .fc-actions {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 8px;
+    width: 100%;
+  }
+  body.lr-on .app #secControls.fc-on #fanCooler :is(#fanBack,#fanApply) {
+    width: 100%;
+    height: 44px;
+    min-height: 44px;
+    min-width: 44px;
+    font-size: 14px;
+    border-radius: 8px;
+  }
+  body.lr-on .app #secControls.fc-on #ctlFanRow.fc-readonly > .cl {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  body.lr-on .app #secControls.fc-on #fanAutoInfo { min-height: 36px; }
+  body.lr-on .app #secControls.fc-on #fanSkeleton { min-height: 132px; }
+  body.lr-on .app #secControls.fc-on .fc-status { white-space: normal; }
+  body.lr-on .app #secControls.fc-on .fc-status > span { white-space: normal; }
+}
+
+/* Very small phones: stack the temperature and pending readout instead of squeezing. */
+@media (max-width: 359.98px) {
+  body.lr-on .app #secControls.fc-on .fc-top { flex-wrap: wrap; }
+  body.lr-on .app #secControls.fc-on #ctlFanRow > .cl { flex-wrap: wrap; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.lr-on .app #secControls.fc-on *,
+  body.lr-on .app #secControls.fc-on *::before,
+  body.lr-on .app #secControls.fc-on *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+body.lr-reduced-motion .app #secControls.fc-on * { animation: none !important; transition: none !important; }

@@ -516,7 +516,8 @@ func (s *Server) live(w http.ResponseWriter, r *http.Request) {
 		out["remote"] = s.remoteBrief()
 	}
 	out["fan"] = s.fanView(id, v.Latest)
-	out["pace"] = computeSharePaceFromSnap(v.Latest)
+	paceNow := time.Now()
+	out["pace"] = computeRecentSharePace(v.Latest, s.Poll.HistorySince(id, paceNow.Unix()-paceWindowSec), paceNow)
 	out["fleet"] = s.fleetSummary()
 	mineSince := since
 	if mineSince > 0 {

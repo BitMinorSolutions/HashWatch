@@ -144,6 +144,45 @@ assert.equal(s.credited,null);
 updateMiningPool(s);
 assert.ok(!elements.lrMpRows.innerHTML.includes('98.96%'));
 
+
+// High mode with firmware overreporting and no rejected shares: no warning.
+s = load([65],null,{available:true,status:'ok',h1:{ratio:.94,samples:120,expected_diff:10000,credited_diff:9400,rejected_diff:0,stale_diff:0},since_boot:{ratio:.9968}});
+STATE.live.pace={actual_per_min:10.5,expected_per_min:11.3,status:'on_pace',window_sec:3600};
+s=readLiveSnapshot(); updateMiningPool(s);
+assert.equal(verdicts.lrMpVerdict.level,'ok');
+assert.ok(!verdicts.lrMpVerdict.text.includes('Pool is crediting less than expected'));
+assert.ok(elements.lrMpRows.innerHTML.includes('94.00%'));
+assert.ok(elements.lrMpRows.innerHTML.includes('Miner reports about 6% more than its shares prove (firmware estimate)'));
+assert.ok(elements.lrMpRows.innerHTML.includes('credited ÷ the work the miner reports'));
+assert.ok(elements.lrMpRows.innerHTML.includes('last hour · 10.5 shares/min · expected 11.3'));
+assert.ok(elements.lrMpRows.innerHTML.includes('average hashrate over the same samples'));
+
+// The same low credit can accompany real, sustained loss.
+s = load([65],null,{available:true,status:'warn',h1:{ratio:.94,samples:120,expected_diff:10000,credited_diff:9400,rejected_diff:300,stale_diff:300}});
+STATE.live.pace={actual_per_min:10.5,expected_per_min:11.3,status:'on_pace',window_sec:3600};
+s=readLiveSnapshot(); updateMiningPool(s);
+assert.equal(verdicts.lrMpVerdict.level,'warn');
+assert.equal(verdicts.lrMpVerdict.text,'Pool is crediting less than expected · 6.0% rejected or stale over the last hour');
+
+s = load([65],null,{available:true,status:'ok',h1:{ratio:.98,samples:120,expected_diff:10000}});
+STATE.live.pace={actual_per_min:5,expected_per_min:11.3,status:'on_pace',window_sec:0};
+s=readLiveSnapshot(); updateMiningPool(s);
+assert.equal(verdicts.lrMpVerdict.level,'ok');
+assert.ok(!elements.lrMpRows.innerHTML.includes('firmware estimate'));
+assert.ok(elements.lrMpRows.innerHTML.includes('since restart · 5.0 shares/min · expected 11.3'));
+
+// Lagging pace remains visible, but is not described as a pool-credit problem.
+STATE.live.pace={actual_per_min:5,expected_per_min:11.3,status:'lagging',window_sec:3600};
+s=readLiveSnapshot(); updateMiningPool(s);
+assert.ok(verdicts.lrMpVerdict.text.startsWith('Share pace is lagging'));
+
+// Old rejected shares since boot do not override the last hour.
+s = load([65],null,{available:true,status:'ok',h1:{ratio:1,samples:120,expected_diff:10000}});
+STATE.live.data.shares={accepted:10,rejected:100,stale:100};
+STATE.live.pace={actual_per_min:10.5,expected_per_min:11.3,status:'on_pace',window_sec:3600};
+s=readLiveSnapshot(); updateMiningPool(s);
+assert.equal(verdicts.lrMpVerdict.level,'ok');
+
 assert.equal(s.bestShare,200); assert.equal(s.leaderboard[0].diff,200);
 assert.equal(s.chanceDay,.01); assert.equal(s.chanceYear,.5);
 assert.equal(s.feesBtc,.02);

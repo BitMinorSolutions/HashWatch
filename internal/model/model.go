@@ -184,21 +184,22 @@ type Control struct {
 
 // Sample is one point of the in-app history used by the charts.
 type Sample struct {
-	T     int64    `json:"t"`
-	H5s   *float64 `json:"h5s"`
-	H1m   *float64 `json:"h1m"`
-	H5m   *float64 `json:"h5m"`
-	H15m  *float64 `json:"h15m"`
-	HHero *float64 `json:"hhero,omitempty"`
-	TMax  *float64 `json:"tmax"`
-	TAvg  *float64 `json:"tavg"`
-	TAmb  *float64 `json:"tamb"`
-	TOut  *float64 `json:"tout"`
-	RPM   *float64 `json:"rpm"`
-	W     *float64 `json:"w"`
-	Acc   *float64 `json:"acc"`
-	Rej   *float64 `json:"rej"`
-	HW    *float64 `json:"hw"`
+	T      int64    `json:"t"`
+	H5s    *float64 `json:"h5s"`
+	H1m    *float64 `json:"h1m"`
+	H5m    *float64 `json:"h5m"`
+	H15m   *float64 `json:"h15m"`
+	HHero  *float64 `json:"hhero,omitempty"`
+	TMax   *float64 `json:"tmax"`
+	TAvg   *float64 `json:"tavg"`
+	TAmb   *float64 `json:"tamb"`
+	TOut   *float64 `json:"tout"`
+	RPM    *float64 `json:"rpm"`
+	W      *float64 `json:"w"`
+	Acc    *float64 `json:"acc"`
+	Rej    *float64 `json:"rej"`
+	HW     *float64 `json:"hw"`
+	Uptime *int64   `json:"up,omitempty"`
 }
 
 // LiveTHs is the chip-reported headline hashrate in TH/s: GHSspd / ths_hero,
@@ -219,7 +220,8 @@ func (h Hashrate) LiveTHs() *float64 {
 }
 
 func (s *Snapshot) Sample() Sample {
-	return Sample{T: s.FetchedAt, H5s: s.Hashrate.THs5s, H1m: s.Hashrate.THs1m, H5m: s.Hashrate.THs5m, H15m: s.Hashrate.THs15m, HHero: s.Hashrate.LiveTHs(),
+	up := s.Uptime.Seconds
+	return Sample{Uptime: &up, T: s.FetchedAt, H5s: s.Hashrate.THs5s, H1m: s.Hashrate.THs1m, H5m: s.Hashrate.THs5m, H15m: s.Hashrate.THs15m, HHero: s.Hashrate.LiveTHs(),
 		TMax: s.Temps.Max, TAvg: s.Temps.Avg, TAmb: s.Temps.Ambient, TOut: s.Temps.Outlet, RPM: s.Fan.RPM, W: s.Power.Watts,
 		Acc: s.Shares.Accepted, Rej: s.Shares.Rejected, HW: s.Shares.HWErrors}
 }

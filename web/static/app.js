@@ -430,7 +430,7 @@ function shell() {
   const d = v3BP();
   document.body.dataset.d = d;
   root.innerHTML = `<div class="app" id="app" data-d="${d}">${DASH.build()}</div>`;
-  S.data = null; S.hist = []; S.hits = []; S.mining = null; S.round = null; S.can = false; S.ctl.init = false; S.remote = S.state.remote || {}; S.net = null; S.netRev = 0; S.liveTok = (S.liveTok || 0) + 1; S.liveHold = false; S.liveAgain = null; if (typeof MINING !== "undefined") MINING.stop();
+  S.liveFan = null; S.data = null; S.hist = []; S.hits = []; S.mining = null; S.round = null; S.can = false; S.ctl.init = false; S.remote = S.state.remote || {}; S.net = null; S.netRev = 0; S.liveTok = (S.liveTok || 0) + 1; S.liveHold = false; S.liveAgain = null; if (typeof MINING !== "undefined") MINING.stop();
   S.charts.forEach(c => c.destroy()); S.charts = [];
   DASH.wire();
   mountAccount();
@@ -995,6 +995,7 @@ function fanNowText() {
   return parts.length ? "Currently " + parts.join(" · ") : "—";
 }
 function fanUI() {
+  if (window.HWFanControl) { renderFanControl(); return; }
   const box0 = $("#fanCooler"); if (!box0) return;
   const fan = S.liveFan || {};
   if (isView() || !fan.supported) { box0.hidden = true; return; }
@@ -1018,7 +1019,54 @@ async function sendFan(mode, percent) {
     fanUI();
   });
 }
+let HWFan = null;
+let lastLive = null;
+window.addEventListener("hw:live", e => { lastLive = e.detail && e.detail.live; });
+function renderFanControl() {
+  if (!window.HWFanControl) return;
+  if (!HWFan) {
+    HWFan = window.HWFanControl.attach({
+      get() {
+        return {
+          minerId: S.miner ? S.miner.id : null,
+          fan: S.liveFan || null,
+          data: S.data || null,
+          offline: !!S.data && S.data.ok === false,
+          viewOnly: isView(),
+          can: !!S.can,
+          initial: !S.liveFan || !S.data,
+          // S.can is the server's per-miner can_control value.
+        };
+      },
+      confirm: (title, html, label) => confirmDialog(title, html, label),
+      password: () => askMinerPassword(),
+      post: (path, body) => api(path, { method: "POST", body }),
+      saved(fan, result) {
+        S.liveFan = fan;
+        if (result && result.data) {
+          const prev = (S.data && S.data.pools) || [];
+          (result.data.pools || []).forEach((p, i) => {
+            const q = prev[i];
+            if (q && q.relay && !p.relay && q.url === p.url && q.stratum_url === p.stratum_url) p.relay = q.relay;
+          });
+          S.data = result.data;
+        }
+        update(false);
+        if (lastLive) {
+          lastLive = Object.assign({}, lastLive, { fan, data: S.data });
+          window.dispatchEvent(new CustomEvent("hw:live", {
+            detail: { live: lastLive, state: S.state, minerId: S.miner && S.miner.id }
+          }));
+        }
+      },
+      toast: text => toast(text)
+    });
+  }
+  HWFan.render();
+}
+
 function wireFan() {
+  if (window.HWFanControl) return;
   const seg = $("#fanSeg"); if (!seg) return;
   seg.onclick = async (e) => {
     const b = e.target.closest("button"); if (!b || !S.can || !(S.liveFan && S.liveFan.supported)) return;
@@ -1454,7 +1502,7 @@ function wireControlsSheet() {
       return sendFan("cooler", n);
     };
   }
-  const sl = $("#fanPct");
+  const sl = window.HWFanControl ? null : $("#fanPct");
   if (sl) {
     sl.oninput = () => {
       const n = clampFanPct(sl.value);
@@ -1462,8 +1510,8 @@ function wireControlsSheet() {
       const lab = $("#fanPctVal"); if (lab) lab.textContent = n + "%";
     };
   }
-  const fb = $("#fanBack"); if (fb) fb.onclick = async () => { if (!S.can) return; if (!await confirmDialog("Return the fan to automatic speed?", "The miner will choose the fan speed again.", "Back to Auto")) return; return sendFan("auto"); };
-  const fa = $("#fanApply");
+  const fb = window.HWFanControl ? null : $("#fanBack"); if (fb) fb.onclick = async () => { if (!S.can) return; if (!await confirmDialog("Return the fan to automatic speed?", "The miner will choose the fan speed again.", "Back to Auto")) return; return sendFan("auto"); };
+  const fa = window.HWFanControl ? null : $("#fanApply");
   if (fa) {
     fa.onclick = async () => {
       if (!S.can) return;
@@ -1497,7 +1545,7 @@ function updateControlsSheet() {
   const fanPanel = $("#fanPanel");
   if (fanPanel) {
     const fan = S.liveFan || {};
-    fanPanel.hidden = !fan.supported || isView();
+    fanPanel.hidden = window.HWFanControl ? true : (!fan.supported || isView());
     if (!fanPanel.hidden) {
       const mode = fan.mode === "cooler" ? "cooler" : "auto";
       const pct = clampFanPct(fan.percent || 50);
@@ -1716,7 +1764,7 @@ const DASH = {
       const pw = await askMinerPassword(); if (pw == null) return;
       send("/api/control/workmode", { miner: S.miner.id, mode: l, password: pw }, `Work speed set to ${LEVEL[l]}`, null);
     };
-    const fseg = $("#fanSeg");
+    const fseg = window.HWFanControl ? null : $("#fanSeg");
     if (fseg) fseg.onclick = async (e) => {
       const b = e.target.closest("button"); if (!b || !S.can || !(S.liveFan && S.liveFan.supported)) return;
       const mode = b.dataset.m, cur = ((S.liveFan || {}).mode === "cooler") ? "cooler" : "auto";
@@ -1738,6 +1786,7 @@ const DASH = {
     };
     const lamp = $("#ctlLamp"); if (lamp) lamp.onclick = () => { if (!isView()) location.hash = "#/controls"; };
     const bri = $("#ctlBri"); if (bri) bri.onclick = () => { if (!isView()) location.hash = "#/controls"; };
+    renderFanControl();
     MINING.wire();
     DASH.updateTop();
   },
@@ -1920,7 +1969,7 @@ const DASH = {
     if ($("#ctlWsNow")) $("#ctlWsNow").textContent = c.work_name ? "Currently " + wsName : "—";
     $$("#wsSeg button").forEach(b => { b.classList.toggle("on", b.dataset.l === c.work_name); b.disabled = !S.can || isView(); });
 
-    const fanRow = $("#ctlFanRow");
+    const fanRow = window.HWFanControl ? null : $("#ctlFanRow");
     if (fanRow) {
       fanRow.hidden = isView();
       // Fan control not supported by this miner: keep the row, but read-only.
@@ -1983,6 +2032,7 @@ const DASH = {
     if (S.route === "controls") updateControlsSheet();
     if (S.route === "raw") VIEWS.raw.update();
     decorateVO();
+    renderFanControl();
   },
 
   drawCharts: () => {
@@ -3065,8 +3115,8 @@ function lcShareHealth() {
   if (isNum(h.credited_pct)) return h.credited_pct > 0 ? h : null;
   // Backend: { available, h1{ratio, samples, span_sec}, since_boot{ratio}, h24, status: ok|warn|unknown }
   if (!h.available) return null;
-  const w = h.h1 && h.h1.samples > 0 && isNum(h.h1.ratio) && h.h1.ratio > 0 ? h.h1 : h.since_boot;
-  if (!w || !isNum(w.ratio) || w.ratio <= 0) return null;
+  const w = h.h1 && h.h1.samples > 0 && isNum(h.h1.ratio) && (h.h1.ratio > 0 || h.status === "warn") ? h.h1 : h.since_boot;
+  if (!w || !isNum(w.ratio) || (w.ratio <= 0 && !(h.status === "warn" && w.ratio === 0))) return null;
   return { credited_pct: w.ratio * 100, window_sec: Math.round(w.span_sec || 0), warn: h.status === "warn", status: h.status,
     source: w === h.h1 ? "h1" : "since_boot", h1: h.h1 || null };
 }
@@ -3142,27 +3192,33 @@ function lcHealthLine(off) {
     if (h.warn) {
       cls = "warn";
       const dur = lcDown(h.source === "h1" && win.complete ? 3600 : (h.window_sec || 3600));
-      txt = 'Pool credited <b>' + p + '</b> of submitted work · below 98% for ' + dur;
-      tip = "Below 98% for at least " + dur + ". Check the pool connection, the relay and stale shares.";
+      txt = 'Pool credited <b>' + p + '</b> of the work the miner reports · rejected or stale shares above 2% for ' + dur;
+      tip = "Rejected and stale shares were above 2% of submitted work over the last hour. Check the pool connection and the relay.";
     } else {
       cls = "ok";
-      txt = 'Pool credited <b>' + p + '</b> of submitted work';
+      txt = 'Pool credited <b>' + p + '</b> of the work the miner reports';
       if (h.source === "since_boot") {
-        tip = "Work the pool credited compared with the work your miner submitted, since the miner started.";
+        tip = "Credited ÷ the work the miner reports, since the miner started.";
         if (win.text) tip += " Rolling window: " + win.text + ".";
-        tip += " Normal is 98–102%.";
         if (!win.complete) tip += " Warnings wait for a full hour of data.";
       } else if (win.complete) {
-        tip = "Work the pool credited vs. work your miner submitted over the last hour. Normal is 98–102%.";
+        tip = "Last hour: credited ÷ the work the miner reports.";
       } else {
         const w = h.source ? h.h1 : { span_sec: h.window_sec };
         const span = w && isNum(w.span_sec) ? Math.max(0, +w.span_sec) : 0;
         const minutes = Math.floor(span / 60);
         const fullAt = w && isNum(w.full_at) && +w.full_at > 0 ? +w.full_at * 1000 : Date.now() + Math.max(0, 3600 - span) * 1000;
         const time = new Date(fullAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true }).replace(/[\u00a0\u202f]/g, " ");
-        tip = "Work the pool credited vs. work your miner submitted. Showing the last " + minutes + " min; a full 1-hour window is ready at " + time + ". Normal is 98–102%. Warnings wait for a full hour of data.";
+        tip = "Credited ÷ the work the miner reports. Showing the last " + minutes + " min; a full 1-hour window is ready at " + time + ". Warnings wait for a full hour of data.";
       }
     }
+    const hw = h.h1;
+    if (h.source && hw && hw.samples > 0 && isNum(hw.ratio) && hw.ratio > 0 && hw.ratio < 0.98) {
+      const note = "Miner reports about " + Math.round((1 / hw.ratio - 1) * 100) + "% more than its shares prove (firmware estimate)";
+      txt += '<br>' + esc(note);
+      tip += " " + note + ".";
+    }
+    tip += " A warning needs rejected and stale shares above 2% of submitted work for a full hour, with both halves above 2%.";
   }
   line.className = "lc-health " + cls;
   line.innerHTML = '<i></i><span>' + txt + '</span>';

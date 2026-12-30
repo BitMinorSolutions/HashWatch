@@ -29,9 +29,9 @@ const (
 
 	healthKeepSec   = 25 * 3600
 	healthSampleSec = 30
-	// Share health warns only when the credited ratio stayed below 98% for a
-	// full rolling hour. It is never judged on the since-boot window.
-	healthWarnRatio = 0.98
+	// Share health warns only when rejected and stale shares stayed above 2%
+	// of submitted work for a full rolling hour. Never judged since boot.
+	healthWarnLoss = 0.02
 	healthFullHour  = 3600.0
 	healthMinExpect = 1000.0 // difficulty-1 units of expected work
 	healthMinSample = 10
@@ -467,9 +467,9 @@ func calculateHealthWindow(samples []HealthSample, now int64, window int64, excl
 }
 
 // healthView builds the share health for one miner. Warn needs a full 1h
-// window (history reaching back a full hour) whose overall ratio is below
-// 98%, and the ratio must also be below 98% in each half of that hour, so a
-// short dip or a recent recovery does not warn.
+// window (history reaching back a full hour) whose rejected+stale rate is
+// above 2% of submitted work, and above 2% in each half of that hour, so a
+// short burst or a recent recovery does not warn.
 func healthView(ms *MinerStats, now time.Time) ShareHealth {
 	var h ShareHealth
 	h.Status = "unknown"
@@ -516,14 +516,20 @@ func hourlyHealthStart(samples []HealthSample) int64 {
 	return first
 }
 
+func healthLossHigh(w HealthWindow) bool {
+	lost := w.Rejected + w.Stale
+	submitted := w.Credited + lost // Difficulty Rejected excludes stale shares.
+	return submitted > 0 && lost/submitted > healthWarnLoss
+}
+
 func healthWarn1h(samples []HealthSample, now int64, h1 HealthWindow) bool {
 	if len(samples) == 0 || hourlyHealthStart(samples) > now-int64(healthFullHour) {
 		return false // less than a full hour of history
 	}
-	if h1.Samples < healthMinSample || h1.Expected < healthMinExpect || h1.Ratio >= healthWarnRatio {
+	if h1.Samples < healthMinSample || h1.Expected < healthMinExpect || !healthLossHigh(h1) {
 		return false
 	}
-	// Sustained: both halves of the hour are below the threshold too.
+	// Sustained: both halves of the hour are above the threshold too.
 	mid := now - 1800
 	k := len(samples)
 	for i, s := range samples {
@@ -538,7 +544,7 @@ func healthWarn1h(samples []HealthSample, now int64, h1 HealthWindow) bool {
 	earlier := hourlyHealthWindow(samples[:k], mid, 1800)
 	later := hourlyHealthWindow(samples, now, 1800)
 	for _, w := range []HealthWindow{earlier, later} {
-		if w.Expected <= 0 || w.Ratio >= healthWarnRatio {
+		if w.Expected <= 0 || !healthLossHigh(w) {
 			return false
 		}
 	}

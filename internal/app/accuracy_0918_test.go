@@ -219,9 +219,11 @@ func TestShareHealthExcludesRestarts(t *testing.T) {
 			st, c := newStats(t, time.Date(2026, 12, 30, 8, 0, 0, 0, time.UTC))
 			mh, da := 1e9, 1e9*1e6/lottery.TwoPow32
 			up := int64(100000)
+			dr := 0.0
 			observe := func() {
 				s := reading(1e6, mh, 10, up)
 				s.Shares.DiffAccepted = f64(da)
+				s.Shares.DiffRejected = f64(dr)
 				st.Observe("m", "Nano", s)
 			}
 			run := func(d time.Duration, credit float64) {
@@ -230,6 +232,7 @@ func TestShareHealthExcludesRestarts(t *testing.T) {
 					up += 30
 					mh += 1.5e8
 					da += 1.5e8 * 1e6 / lottery.TwoPow32 * credit
+					dr += 1.5e8 * 1e6 / lottery.TwoPow32 * (1 - credit)
 					observe()
 				}
 			}
@@ -292,7 +295,7 @@ func TestShareHealthExcludesRestarts(t *testing.T) {
 				t.Fatal("since-restart ratio must remain the miner's actual ratio")
 			}
 
-			// A genuinely low ratio that persists outside warm-up still warns.
+			// Sustained rejected shares outside warm-up still warn.
 			run(70*time.Minute, 0.90)
 			h = st.View("m", netdata.Snapshot{}).Health
 			if h.Status != "warn" || !closeTo(h.H1.Ratio, 0.90, 1e-9) {

@@ -207,7 +207,7 @@ func TestOddsEarnedShareHealthDowntime(t *testing.T) {
 	mk := func(mh, da float64, up int64) *model.Snapshot {
 		s := reading(1e6, mh, 10, up)
 		s.Shares.DiffAccepted = f64(da)
-		s.Shares.DiffRejected = f64(0)
+		s.Shares.DiffRejected = f64(max(0, mh*1e6/lottery.TwoPow32-da))
 		s.Shares.DiffStale = f64(0)
 		return s
 	}
@@ -288,7 +288,7 @@ func TestDowntimeToday(t *testing.T) {
 	}
 }
 
-// Share health warns only when the ratio stayed below 98% for a full 1h window.
+// Share health warns only when rejected shares stayed above 2% for a full 1h window.
 func TestShareHealthWarnFullHour(t *testing.T) {
 	type seg struct {
 		minutes int
@@ -297,11 +297,12 @@ func TestShareHealthWarnFullHour(t *testing.T) {
 	run := func(uptime0 int64, segs ...seg) ShareHealth {
 		st, c := newStats(t, time.Date(2026, 12, 29, 10, 0, 0, 0, time.Local))
 		mh, da := 1e9, 1e9*1e6/lottery.TwoPow32
+		dr := 0.0
 		up := uptime0
 		mk := func() *model.Snapshot {
 			s := reading(1e6, mh, 10, up)
 			s.Shares.DiffAccepted = f64(da)
-			s.Shares.DiffRejected = f64(0)
+			s.Shares.DiffRejected = f64(dr)
 			s.Shares.DiffStale = f64(0)
 			return s
 		}
@@ -312,6 +313,7 @@ func TestShareHealthWarnFullHour(t *testing.T) {
 				up += 5
 				mh += 2.5e7
 				da += 2.5e7 * 1e6 / lottery.TwoPow32 * sg.credit
+				dr += 2.5e7 * 1e6 / lottery.TwoPow32 * (1 - sg.credit)
 				st.Observe("m", "Nano", mk())
 			}
 		}

@@ -55,7 +55,7 @@ assert.equal(displayAlertBody({kind:"summary", title:"Yesterday on Nano", body:"
 const fullAt = Date.UTC(2026, 11, 30, 2, 23) / 1000; // 9:23 PM ET
 const set = h => { S.lot = {stats:{share_health:h}}; lcHealthLine(false); return line.dataset.tip; };
 let tip = set({available:true, status:"ok", h1:{ratio:1, samples:16, span_sec:480, complete:false, full_at:fullAt}, since_boot:{ratio:1}});
-assert.equal(tip, "Work the pool credited vs. work your miner submitted. Showing the last 8 min; a full 1-hour window is ready at 9:23 PM. Normal is 98–102%. Warnings wait for a full hour of data.");
+assert.equal(tip, "Credited ÷ the work the miner reports. Showing the last 8 min; a full 1-hour window is ready at 9:23 PM. Warnings wait for a full hour of data. A warning needs rejected and stale shares above 2% of submitted work for a full hour, with both halves above 2%.");
 assert.equal(line.title, undefined);
 
 tip = set({available:true, status:"ok", h1:{ratio:0, samples:0, span_sec:0, complete:false, full_at:fullAt}, since_boot:{ratio:1, span_sec:90000}});
@@ -64,7 +64,7 @@ assert.ok(tip.includes("under a minute of data"), tip);
 assert.ok(tip.includes("Warnings wait for a full hour of data."), tip);
 
 tip = set({available:true, status:"ok", h1:{ratio:1, samples:120, span_sec:3600, complete:true}, since_boot:{ratio:1}});
-assert.equal(tip, "Work the pool credited vs. work your miner submitted over the last hour. Normal is 98–102%.");
+assert.equal(tip, "Last hour: credited ÷ the work the miner reports. A warning needs rejected and stale shares above 2% of submitted work for a full hour, with both halves above 2%.");
 
 const dayWindow = lcHealthWindow({span_sec:5*3600+30*60, complete:false, full_at:fullAt}, 86400);
 assert.equal(dayWindow.text, "last 5h 30 min · full 24h at Dec 29, 9:23 PM");
