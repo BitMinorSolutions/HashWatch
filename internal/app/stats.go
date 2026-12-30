@@ -325,6 +325,8 @@ func (s *Stats) observeLocked(ms *MinerStats, id, name string, snap *model.Snaps
 	ms.countOnline(snap, now, prior, restarted)
 	// Tickets: deltas of the miner's own Total MH counter (see lottery_cleanup.go).
 	s.countWork(ms, snap, now, goodGap, restarted, net.Difficulty)
+	// countWork may insert daily records for an unmonitored day.
+	d = ms.day(date)
 	if ms.healthLoadedRestart || restarted {
 		ms.HealthWarmUntil = now.Unix() + healthRestartWarmup
 		ms.HealthWarmPending = true

@@ -80,9 +80,9 @@ func restartedSince(ms *MinerStats, snap *model.Snapshot, gap float64) bool {
 	return false
 }
 
-// addWork adds hashes to the day records, splitting proportionally across
-// local midnight when the interval [from, to] crosses it. It returns the part
-// that landed on today.
+// addWork adds hashes to the day records, splitting proportionally by elapsed
+// time across every local calendar day in the interval. It returns the part
+// that landed on today. It only adds newly observed work; saved history is not migrated.
 func (ms *MinerStats) addWork(from, to time.Time, hashes, netDiff float64) float64 {
 	if hashes <= 0 || to.Before(from) {
 		return 0
@@ -109,15 +109,80 @@ func (ms *MinerStats) addWork(from, to time.Time, hashes, netDiff float64) float
 	todayH := hashes * todayFrac
 	add(today, todayH)
 	if todayFrac < 1 {
-		prevDate := mid.Add(-time.Second).Format("2006-01-02")
-		for i := range ms.Days {
-			if ms.Days[i].Date == prevDate {
-				add(&ms.Days[i], hashes-todayH)
-				break
+		start := from.In(to.Location())
+		remaining := hashes - todayH
+		for start.Before(mid) {
+			next := time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, to.Location()).AddDate(0, 0, 1)
+			next = localMidnight(next)
+			if next.After(mid) {
+				next = mid
 			}
+			if !next.After(start) {
+				// Defensive fallback for unusual clock transitions.
+				next = mid
+			}
+			part := remaining
+			if next.Before(mid) {
+				part = math.Min(remaining, hashes*next.Sub(start).Seconds()/span)
+			}
+			remaining -= part
+			date := start.Format("2006-01-02")
+			if part > 0 && !ms.isEstimatedGapDay(date) {
+				add(ms.pastDay(date), part)
+			}
+			start = next
 		}
 	}
 	return todayH
+}
+
+// isEstimatedGapDay reports whether the one-time lifetime estimate already
+// covers this day. Estimated days had no recorded hashes or shares when seeded.
+func (ms *MinerStats) isEstimatedGapDay(date string) bool {
+	if ms.EstimatedDays <= 0 || ms.EstimatedHashes <= 0 {
+		return false
+	}
+	known := false
+	for _, g := range knownGapDays {
+		if g == date {
+			known = true
+			break
+		}
+	}
+	if !known {
+		return false
+	}
+	for _, d := range ms.Days {
+		if d.Date == date && (d.Hashes > 0 || d.Shares > 0) {
+			return false
+		}
+	}
+	return true
+}
+
+// pastDay returns an existing daily record or inserts a new one in date order.
+func (ms *MinerStats) pastDay(date string) *DayRec {
+	for i := range ms.Days {
+		if ms.Days[i].Date == date {
+			return &ms.Days[i]
+		}
+		if ms.Days[i].Date > date {
+			ms.Days = append(ms.Days, DayRec{})
+			copy(ms.Days[i+1:], ms.Days[i:])
+			ms.Days[i] = DayRec{Date: date, SeparateOnline: true}
+			if len(ms.Days) > daysKept {
+				ms.Days = ms.Days[1:]
+				i--
+			}
+			if i < 0 {
+				// The inserted day is older than the retained daily history.
+				// Count it without retaining an extra daily record.
+				return &DayRec{Date: date}
+			}
+			return &ms.Days[i]
+		}
+	}
+	return ms.day(date)
 }
 
 // countWork updates tickets from the Total MH counter. Online time is counted separately.
