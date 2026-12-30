@@ -214,7 +214,7 @@ func TestOddsEarnedShareHealthDowntime(t *testing.T) {
 	// 5 TH/s: 25,000 MH per 5 s = 5.82 diff-1 units.
 	mh, da := 1e9, 1e9*1e6/lottery.TwoPow32
 	st.Observe("m", "Nano", mk(mh, da, 50000))
-	for i := 1; i <= 480; i++ { // 40 minutes
+	for i := 1; i <= 480; i++ { // 40 minutes: below 98%, but not yet a full hour
 		c.t = c.t.Add(5 * time.Second)
 		mh += 2.5e7
 		da += 2.5e7 * 1e6 / lottery.TwoPow32 * 0.9 // pool credits only 90%
@@ -232,8 +232,17 @@ func TestOddsEarnedShareHealthDowntime(t *testing.T) {
 	if !h.Available || !closeTo(h.SinceBoot.Ratio, 0.9, 0.01) || !closeTo(h.H1.Ratio, 0.9, 0.001) {
 		t.Fatalf("health %+v", h)
 	}
-	if h.Status != "warn" {
-		t.Fatalf("status %s, want warn", h.Status)
+	if h.Status != "ok" {
+		t.Fatalf("status %s after 40 min, want ok (warn needs a full 1h window)", h.Status)
+	}
+	for i := 481; i <= 780; i++ { // past a full hour at 90%
+		c.t = c.t.Add(5 * time.Second)
+		mh += 2.5e7
+		da += 2.5e7 * 1e6 / lottery.TwoPow32 * 0.9
+		st.Observe("m", "Nano", mk(mh, da, 50000+int64(i*5)))
+	}
+	if h := st.View("m", netdata.Snapshot{Difficulty: testDiff}).Health; h.Status != "warn" {
+		t.Fatalf("status %s after 65 min at 90%%, want warn", h.Status)
 	}
 
 	// Healthy miner: 100% credited → ok.
@@ -276,5 +285,58 @@ func TestDowntimeToday(t *testing.T) {
 	}
 	if !closeTo(d.MissedHashes, 125*5e12, 2e13) {
 		t.Fatalf("missed %v", d.MissedHashes)
+	}
+}
+
+// Share health warns only when the ratio stayed below 98% for a full 1h window.
+func TestShareHealthWarnFullHour(t *testing.T) {
+	type seg struct {
+		minutes int
+		credit  float64 // credited / expected in this segment
+	}
+	run := func(uptime0 int64, segs ...seg) ShareHealth {
+		st, c := newStats(t, time.Date(2026, 12, 29, 10, 0, 0, 0, time.Local))
+		mh, da := 1e9, 1e9*1e6/lottery.TwoPow32
+		up := uptime0
+		mk := func() *model.Snapshot {
+			s := reading(1e6, mh, 10, up)
+			s.Shares.DiffAccepted = f64(da)
+			s.Shares.DiffRejected = f64(0)
+			s.Shares.DiffStale = f64(0)
+			return s
+		}
+		st.Observe("m", "Nano", mk())
+		for _, sg := range segs {
+			for i := 0; i < sg.minutes*12; i++ {
+				c.t = c.t.Add(5 * time.Second)
+				up += 5
+				mh += 2.5e7
+				da += 2.5e7 * 1e6 / lottery.TwoPow32 * sg.credit
+				st.Observe("m", "Nano", mk())
+			}
+		}
+		return st.View("m", netdata.Snapshot{}).Health
+	}
+	cases := []struct {
+		name    string
+		uptime0 int64
+		segs    []seg
+		want    string
+	}{
+		{"97% for 70 min", 50000, []seg{{70, 0.97}}, "warn"},
+		{"96.5% for 70 min", 50000, []seg{{70, 0.965}}, "warn"},
+		{"98.5% for 70 min", 50000, []seg{{70, 0.985}}, "ok"},
+		{"99.98% for 70 min", 50000, []seg{{70, 0.9998}}, "ok"},
+		{"90% for 50 min", 50000, []seg{{50, 0.90}}, "ok"},
+		{"short dip: 60 min ok then 10 min at 50%", 50000, []seg{{60, 1.0}, {10, 0.5}}, "ok"},
+		{"recovered: 40 min at 90% then 30 min at 100%", 50000, []seg{{40, 0.9}, {30, 1.0}}, "ok"},
+		// Miner up for days, but HashWatch has watched it for only 45 min.
+		{"since boot low, only 45 min observed", 3 * 86400, []seg{{45, 0.90}}, "ok"},
+	}
+	for _, tc := range cases {
+		h := run(tc.uptime0, tc.segs...)
+		if h.Status != tc.want {
+			t.Errorf("%s: status %s, want %s (h1 %+v, boot %+v)", tc.name, h.Status, tc.want, h.H1, h.SinceBoot)
+		}
 	}
 }

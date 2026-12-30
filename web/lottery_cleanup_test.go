@@ -6,17 +6,21 @@ import (
 	"testing"
 )
 
-// Fix 2: closest-call meter ticks are placed from the real log scale.
+// Closest-call meter ticks are placed from the real log scale: decade ticks
+// only, with a "log" tag (lottery/mining cleanup, one implementation).
 func TestLotteryScaleTicks(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
 		t.Skip("node is not installed")
 	}
 	js := appJS(t)
-	start := strings.Index(js, "// Closest-call meter scale.")
+	start := strings.Index(js, "// Closest-call meter scale (")
 	end := strings.Index(js, "/* ---------------- lottery: odds, tickets, best shares, blocks feed, badges ---------------- */")
 	if start < 0 || end <= start {
 		t.Fatal("scale helper not found")
+	}
+	if strings.Contains(js, "function lotScaleHTML(") {
+		t.Fatal("old lotScaleHTML still present; the meter must have one tick implementation")
 	}
 	var deps []string
 	for _, line := range strings.Split(js, "\n") {
@@ -26,25 +30,31 @@ func TestLotteryScaleTicks(t *testing.T) {
 			}
 		}
 	}
-	test := strings.Join(deps, "\n") + "\n" + js[start:end] + `
+	fs := strings.Index(js, "/* ---------- lottery/mining cleanup: formatting and data access")
+	fe := strings.Index(js, "const LC_POOL_DIFF_TIP")
+	if fs < 0 || fe <= fs {
+		t.Fatal("cleanup formatters not found")
+	}
+	test := strings.Join(deps, "\n") + "\n" + js[fs:fe] + "\n" + js[start:end] + `
 const assert = require("assert");
 const D = 127e12; // left edge ≈ 127K
-const s = lotScaleHTML(D);
-const labels = [...s.labels.matchAll(/<span style="left:([0-9.]+)[%"][^>]*>([^<]+)<\/span>/g)].map(m => [+m[1], m[2]]);
-assert.equal(labels[0][0], 0);
-assert.ok(/^127K$/.test(labels[0][1]), "left edge label " + labels[0][1]);
-for (const [x, lab] of labels.slice(1)) {
-  const mult = {K:1e3, M:1e6, G:1e9, T:1e12}[lab.slice(-1)] || 1;
-  const v = parseFloat(lab) * mult;
-  const want = (Math.log10(v / D) + 9) / 9 * 100;
-  assert.ok(Math.abs(want - x) < 0.6, lab + " at " + x + "%, scale says " + want.toFixed(2));
+const m = lotScaleTicks(D, {width: 620, fontSize: 12, phone: false});
+assert.equal(m.startTxt, "127K");
+assert.equal(m.endTxt, "block · 127T");
+assert.deepEqual(m.ticks.map(t => t.txt), ["10M", "100M", "1G", "10G", "100G", "1T"]);
+for (const t of m.ticks) {
+  const want = (Math.log10(t.v / D) + 9) / 9 * 100;
+  assert.ok(Math.abs(want - t.pos) < 0.01, t.txt + " at " + t.pos);
+  assert.ok(Math.abs(Math.log10(t.v) - Math.round(Math.log10(t.v))) < 1e-9, "decade " + t.v);
 }
-assert.ok(labels.length >= 4, "several ticks");
-// 1M is no longer pinned to the left edge.
-assert.ok(!labels.some(([x, lab]) => lab === "1M" && x === 0));
-const marks = [...s.marks.matchAll(/left:([0-9.]+)%/g)].map(m => +m[1]);
-assert.equal(marks.length, labels.length - 1);
-assert.deepEqual(lotScaleHTML(0), {marks: "", labels: ""});
+// 1M sits near 10%, not at the left edge, and is dropped as too close to the start.
+assert.ok(!m.ticks.some(t => t.txt === "1M"));
+const ph = lotScaleTicks(D, {width: 305, fontSize: 12, phone: true});
+assert.deepEqual(ph.ticks.map(t => t.txt), ["100M", "1G", "10G"]);
+assert.equal(lotScaleTicks(0).ticks.length, 0);
+assert.equal(lcHashes(999.99e15), "999.99Q");
+assert.equal(lcUnit(81900, 2), "81.9K");
+assert.equal(lcUnit(999990, 2), "999.99K");
 `
 	cmd := exec.Command(node, "-e", test)
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -52,13 +62,24 @@ assert.deepEqual(lotScaleHTML(0), {marks: "", labels: ""});
 	}
 }
 
-// Fix 1: Mining's "Today … best" no longer falls back to the all-time best.
-func TestTodayBestNoAllTimeFallback(t *testing.T) {
+// Best share lives only in Lottery: not in the KPI tile, the Mining daily line
+// or the Pool & shares footer.
+func TestBestShareOnlyInLottery(t *testing.T) {
 	js := appJS(t)
-	if strings.Contains(js, `td.best_share ? big(td.best_share, 2) : (best ? big(best, 2) : "—")`) {
-		t.Fatal("today best still falls back to the all-time best")
+	for _, s := range []string{`id="vBest"`, `id="lotBlkDesk"`, `id="feedBlk"`, "Shares &amp; worker"} {
+		if strings.Contains(js, s) {
+			t.Errorf("removed element still present: %s", s)
+		}
 	}
-	if !strings.Contains(js, `td.best_share ? big(td.best_share, 2) : "—"`) {
-		t.Fatal("today best rendering not found")
+	if strings.Contains(js, "· best <b>${td.best_share") {
+		t.Fatal("Mining daily line still shows best share")
+	}
+	if strings.Contains(js, `<div><span>Best share</span><b>${best > 0 ? big(best, 2) : "—"}</b></div>`) {
+		t.Fatal("Pool & shares footer still shows best share")
+	}
+	for _, s := range []string{`class="vitals lc-vitals"`, `id="lcHealth"`, "lc-earned", "Best share vs. a winning ticket"} {
+		if !strings.Contains(js, s) {
+			t.Errorf("cleanup UI missing %s", s)
+		}
 	}
 }

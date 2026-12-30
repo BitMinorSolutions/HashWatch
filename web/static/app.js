@@ -1585,13 +1585,12 @@ const DASH = {
         <div class="chart" id="heroChart"></div>
       </section>
 
-      <section class="vitals" style="--n:1" aria-label="Vitals">
+      <section class="vitals lc-vitals" style="--n:1" aria-label="Vitals">
         <article class="tile"><div class="tl"><span class="lab">${v3ic("thermo")}Temperature</span></div><div class="val"><span id="vTmp" class="sk">0</span><span class="unit">°C</span></div><div class="sub" id="vTmpS">—</div><div class="spark" id="spTmp"></div></article>
         <article class="tile"><div class="tl"><span class="lab">${v3ic("plug")}Power</span></div><div class="val"><span id="vPow" class="sk">0</span><span class="unit">W</span></div><div class="sub" id="vPowS">—</div><div class="spark" id="spPow"></div></article>
         <article class="tile"><div class="tl"><span class="lab">${v3ic("leaf")}Efficiency</span></div><div class="val"><span id="vEff" class="sk">0.0</span><span class="unit">J/TH</span></div><div class="sub" id="vEffS">—</div><div class="spark" id="spEff"></div></article>
         <article class="tile"><div class="tl"><span class="lab">${v3ic("fan")}Fan</span></div><div class="val"><span id="vFan" class="sk">0</span><span class="unit">RPM</span></div><div class="sub" id="vFanS">—</div><div class="spark" id="spFan"></div></article>
         <article class="tile"><div class="tl"><span class="lab">${v3ic("clock")}Uptime</span></div><div class="val"><span id="vUp" class="sk">0m</span></div><div class="sub" id="vUpS">—</div><div class="spark"></div></article>
-        <article class="tile"><div class="tl"><span class="lab">${v3ic("target")}Best share</span></div><div class="val"><span id="vBest" class="sk">—</span></div><div class="sub" id="vBestS">—</div><div class="spark"></div></article>
       </section>
 
       <section class="card mining" id="secMining" style="--n:2">
@@ -1604,11 +1603,9 @@ const DASH = {
             <div class="sub mono gx" id="guessX">—</div>
             <div class="sub" id="guessSub">hashes tried since the last network block</div>
           </div>
-          <div class="mstats" id="mineStats">
-            <div><span>Pool</span><b>—</b></div>
-            <div><span>Block height</span><b>—</b></div>
-            <div><span>Shares &amp; worker</span><b>—</b></div>
-            <div><span>Last share</span><b>—</b></div>
+          <div class="mstats lc-mstats" id="mineStats">
+            <div class="lc-ms"><span>Block height</span><b>—</b><small>current network block</small></div>
+            <div class="lc-ms lc-pd" tabindex="0" title="${esc(LC_POOL_DIFF_TIP)}" aria-label="${esc(LC_POOL_DIFF_TIP)}"><span>Pool difficulty<i class="lc-info" aria-hidden="true">i</i></span><b>—</b><small>minimum per share</small></div>
           </div>
         </div>
         <div class="today"><span class="sub" id="mineToday">—</span><div id="mineMiles"></div></div>
@@ -1618,17 +1615,15 @@ const DASH = {
         <div class="ch"><h2>${v3ic("ticket")}Lottery</h2><div class="r"><span id="lotMeta"></span><span id="lotLive"></span>${opt("badges") ? `<button class="lnk" data-sheet="badges">Badges ${v3ic("chev")}</button>` : ""}</div></div>
         <div class="meter" id="lotMeter"></div>
         <div class="lgrid" id="lotGrid"></div>
-        <div class="lsub only-desk" id="lotSubDesk">
+        <div class="lsub lc-best only-desk" id="lotSubDesk">
           <div><h3>Best shares <span id="lotBestN">top 3</span></h3><div id="lotBestDesk"></div></div>
-          <div><h3>Network blocks <span id="lotTipDesk"></span></h3><div id="lotBlkDesk"></div></div>
         </div>
       </section>
 
-      <section class="card feed only-phone" style="--n:4">
-        <div class="ch"><h2>${v3ic("target")}Best shares &amp; blocks</h2><div class="r"><span id="feedTip"></span></div></div>
+      <section class="card feed lc-feed only-phone" style="--n:4">
+        <div class="ch"><h2>${v3ic("target")}Best shares</h2></div>
         <div class="cols2">
           <div><h3>Best shares <span>top 3</span></h3><div id="feedBest"></div><div id="feedMiles"></div></div>
-          <div><h3>Network blocks <span>latest</span></h3><div id="feedBlk"></div></div>
         </div>
       </section>
 
@@ -1644,9 +1639,10 @@ const DASH = {
       <section class="card ps" id="secPools" style="--n:6">
         <div class="ch"><h2>${v3ic("share")}Pool &amp; shares</h2><div class="r" id="psAlive"></div></div>
         <div class="shstrip" id="psStrip"></div>
+        <div id="lcHealth" class="lc-health off"><i></i><span>Share health · waiting for pool data</span></div>
         <div class="pbody">
           <div class="plx" id="psPools"></div>
-          <div class="kv kfoot" id="psFoot"></div>
+          <div class="kv kfoot lc-kfoot" id="psFoot"></div>
         </div>
       </section>
 
@@ -1819,11 +1815,6 @@ const DASH = {
         $("#vUpS").innerHTML = '<span class="mw-full">' + esc(full) + '</span><span class="mw-short">' + esc(short) + '</span>';
       }
     }
-
-    const best = MINING.best();
-    const cl = S.lot && S.lot.odds && isNum(S.lot.odds.best_share_closeness) ? S.lot.odds.best_share_closeness : 0;
-    setV("vBest", best > 0 ? big(best, 2) : "—");
-    if ($("#vBestS")) $("#vBestS").innerHTML = cl > 0 ? `<b>${pct(cl)}</b> to block` : "—";
   },
 
   updateThermals: () => {
@@ -1878,6 +1869,7 @@ const DASH = {
         <div class="shbar"><div class="bar">${tot > 0 ? `<i style="width:${accPct.toFixed(2)}%;background:#3ccf8e"></i>${stl > 0 ? `<i style="width:${Math.max(0.6, stlPct).toFixed(2)}%;background:#d4a24a"></i>` : ""}${rej > 0 ? `<i style="width:${Math.max(0.6, rejPct).toFixed(2)}%;background:#f06363"></i>` : ""}` : ""}</div>
           <div class="bl"><span><i style="background:#3ccf8e"></i>Accepted</span>${mwLegendCount("#d4a24a", "Stale", stl)}${mwLegendCount("#f06363", "Rejected", rej)}</div></div>`;
     }
+    lcHealthLine(off);
     if ($("#psPools")) {
       const rows = ps.slice(0, 3).map((p, i) => {
         const isAct = !!p.stratum_active;
@@ -1892,12 +1884,10 @@ const DASH = {
     }
     if ($("#psFoot")) {
       const lastU = MINING.lastShareUnix();
-      const best = MINING.best();
       const fo = S.feat && S.feat.opts && S.feat.opts.failover && S.feat.opts.failover.on ? "On" : "Off";
       $("#psFoot").innerHTML = `
         <div><span>Hardware errors</span><b>${off ? "—" : fmt(sh.hw_errors)}</b></div>
         <div><span>Chip error rate</span><b>${off || !isNum(sh.dh_pct) ? "—" : fmt(sh.dh_pct, 3) + "%"}</b></div>
-        <div><span>Best share</span><b>${best > 0 ? big(best, 2) : "—"}</b></div>
         <div><span>Pool ping</span><b>${!off && isNum(er.ping_ms) ? fmt(er.ping_ms, 0) + " ms" : "—"}</b></div>
         <div><span>Last share</span><b>${lastU ? MINING.agoText(lastU) : "—"}</b></div>
         <div><span>Blocks found</span><b>${off ? "—" : fmt(sh.found_blocks || 0)}</b></div>
@@ -2172,25 +2162,27 @@ const MINING = {
         timeEl.style.setProperty("--k", String(b.length + 1)); timeEl.innerHTML = `${b.map(x => `<div class="tn"><i></i><b>${fmt(x.height)}</b><span>${esc(x.pool || "Unknown")}</span><em data-rel="${x.time}">${rel(x.time)}</em></div>`).join("")}<div class="tn next"><i></i><b>Next</b><span>in progress</span><em>${esc(nextTx)}</em></div>`;
       }
     }
-    const ap = activePool(), ps = d.pools || [], apIdx = ap ? poolIndex(ps, ap) : 1;
     const blkH = tip.height || (S.mining && S.mining.height && S.mining.height.height) || 0;
-    const acc = d.shares && isNum(d.shares.accepted) ? fmt(d.shares.accepted) : "—";
-    const wk = this.workerName(ap, apIdx);
-    const lastU = this.lastShareUnix();
-    const lastDiff = ap && isNum(ap.last_share_diff) && ap.last_share_diff > 0 ? big(ap.last_share_diff, 2) + " diff" : "";
     if ($("#mineStats")) {
+      const pd = lcPoolDifficulty();
+      const off = !d || d.ok === false;
       $("#mineStats").innerHTML = `
-        ${mwPoolHTML(mwPool(d, S.mining))}
-        <div><span>Block height</span><b>${blkH ? fmt(blkH) : "—"}</b></div>
-        <div><span>Shares &amp; worker</span><b>${acc}<small>${esc(wk)}</small></b></div>
-        <div><span>Last share</span><b>${lastU ? this.agoText(lastU) : "—"}${lastDiff ? `<small>${esc(lastDiff)}</small>` : ""}</b></div>`;
+        <div class="lc-ms"><span>Block height</span><b>${blkH ? fmt(blkH) : "—"}</b><small>${blkH ? "current network block" : (n.network_on ? "waiting for network" : "network data off")}</small></div>
+        <div class="lc-ms lc-pd" tabindex="0" title="${esc(LC_POOL_DIFF_TIP)}" aria-label="${esc(LC_POOL_DIFF_TIP)}"><span>Pool difficulty<i class="lc-info" aria-hidden="true">i</i></span><b>${!off && pd ? esc(lcUnit(pd, 2)) : "—"}</b><small>minimum per share</small></div>`;
     }
     const st = S.lot && S.lot.stats, td = st && st.today;
     const best = this.best();
     if ($("#mineToday")) {
       if (td) {
         const upH = td.online_sec ? Math.floor(td.online_sec / 3600) + "h " + Math.floor((td.online_sec % 3600) / 60) + "m" : "—";
-        $("#mineToday").innerHTML = `Today <b>${fmt(td.shares || 0)} shares</b> · best <b>${td.best_share ? big(td.best_share, 2) : "—"}</b> · uptime ${upH}`;
+        let html = `<span class="lc-nb">Today <b>${fmt(td.shares || 0)} shares</b><span class="lc-sep"> · </span></span><wbr><span class="lc-nb">uptime ${upH}</span>`;
+        const dt = lcDowntime();
+        if (dt && dt.sec >= 60) {
+          const full = `${lcDown(dt.sec)} down · ~${lcHashes(dt.missed)} hashes missed`;
+          const short = `${lcDown(dt.sec)} down · ~${lcHashes(dt.missed)} missed`;
+          html += `<wbr><span class="lc-down" title="${esc(full)}"><i></i><span class="lc-down-full">${esc(full)}</span><span class="lc-down-short">${esc(short)}</span></span>`;
+        }
+        $("#mineToday").innerHTML = html;
       } else {
         $("#mineToday").innerHTML = `Today <b>—</b>`;
       }
@@ -2925,29 +2917,244 @@ function mwLegendCount(color, name, n) {
     '<span class="mw-count">' + esc(name) + ' <span class="mw-count-full">' + fmt(n) + '</span><span class="mw-count-short">' + mwCompact(n) + '</span></span></span>';
 }
 
-// Closest-call meter scale. The bar is a log scale of closeness from 1e-9 (left)
-// to 1 (a block, right), so a tick for share difficulty v sits at
-// (log10(v / D) + 9) / 9. The left edge is D × 1e-9, which moves with the
-// network difficulty, so tick positions and labels are computed from D.
-function lotScaleHTML(diff) {
-  const out = { marks: "", labels: "" };
-  if (!isNum(diff) || diff <= 0) return out;
-  const pos = (v) => (Math.log10(v / diff) + 9) / 9 * 100;
-  const left = diff * 1e-9;
-  out.labels += `<span style="left:0">${big(left, left < 1e5 ? 0 : 1)}</span>`;
-  const ticks = [1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14];
-  let lastX = 0;
-  for (const v of ticks) {
-    const x = pos(v);
-    if (x < 8 || x > 90) continue;          // keep clear of the edge labels
-    if (x - lastX < 14) continue;            // keep labels from colliding
-    lastX = x;
-    const xs = x.toFixed(2);
-    out.marks += `<i class="mk" style="left:${xs}%"></i>`;
-    out.labels += `<span style="left:${xs}%;transform:translateX(-50%)">${big(v, 0)}</span>`;
+/* ---------- lottery/mining cleanup: formatting and data access ---------- */
+function lcTrim(s) {
+  return s.indexOf(".") >= 0 ? s.replace(/0+$/, "").replace(/\.$/, "") : s;
+}
+function lcUnit(v, d) {
+  // Compact units K, M, G, T, P. Up to d decimals below 10. Never rounds up into the next unit (999.99K stays 999.99K).
+  if (!isNum(v) || v <= 0) return "—";
+  v = +v;
+  let i = 0;
+  while (v >= 1000 && i < SFX.length - 1) { v /= 1000; i++; }
+  if (!i) return fmt(Math.round(v));
+  let dg = v < 10 ? d : v < 100 ? Math.min(d, 1) : 0;
+  let s = v.toFixed(dg);
+  if (parseFloat(s) >= 1000) s = v.toFixed(2);
+  return lcTrim(s) + SFX[i];
+}
+function lcHashes(v) {
+  // Same compact units as Tickets today (K, M, B, T, Q, Qi). Keeps 999.99Q instead of rounding to 1Qi.
+  if (!isNum(v) || v <= 0) return "—";
+  v = +v;
+  const units = ["", "K", "M", "B", "T", "Q", "Qi", "Sx", "Sp"];
+  if (v < 1000) return fmt(Math.round(v));
+  let i = 0;
+  while (v >= 1000 && i < units.length - 1) { v /= 1000; i++; }
+  let dg = v < 100 ? 1 : 0;
+  let t = v.toFixed(dg);
+  if (parseFloat(t) >= 1000) t = v.toFixed(2);
+  if (parseFloat(t) >= 1000 && i < units.length - 1) { i++; t = "1"; }
+  return lcTrim(t) + units[i];
+}
+function lcOneIn(x) { return isNum(x) && x > 0 ? "~1 in " + mwCompact(x) : "—"; }
+function lcDown(sec) {
+  // "42m", "1h", "1h 05m", "23h"
+  sec = Math.max(0, Math.round(sec));
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
+  if (h && m) return h + "h " + String(m).padStart(2, "0") + "m";
+  if (h) return h + "h";
+  return Math.max(1, m) + "m";
+}
+function lcTick(v) {
+  // Axis ticks: "127K", "1M", "12.7M", "1.27G", "127T". 3 significant digits.
+  if (!isNum(v) || v <= 0) return "";
+  v = +v;
+  let i = 0;
+  while (v >= 999.5 && i < SFX.length - 1) { v /= 1000; i++; }
+  if (!i) return fmt(Math.round(v));
+  const dg = v < 9.995 ? 2 : v < 99.95 ? 1 : 0;
+  return lcTrim(v.toFixed(dg)) + SFX[i];
+}
+
+// Data access: phase 1 backend fields, with the earlier proposed names as fallbacks.
+function lcToday() { return (S.lot && S.lot.stats && S.lot.stats.today) || null; }
+function lcHashesToday() {
+  const st = S.lot && S.lot.stats;
+  if (!st) return 0;
+  if (isNum(st.tickets_today) && st.tickets_today > 0) return +st.tickets_today;
+  const td = st.today;
+  return td && isNum(td.hashes) ? +td.hashes : 0;
+}
+function lcHashesPerBlock() {
+  const o = (S.lot && S.lot.odds) || {};
+  if (isNum(o.hashes_per_block) && o.hashes_per_block > 0) return +o.hashes_per_block;
+  const bd = (S.lot && S.lot.difficulty) || o.difficulty || 0;
+  return bd > 0 ? bd * 4294967296 : 0;
+}
+function lcDowntime() {
+  // {sec, missed} or null when unknown. sec 0 = no downtime today.
+  const td = lcToday();
+  if (!td) return null;
+  let sec = null;
+  const dt = S.lot && S.lot.stats && S.lot.stats.downtime_today; // a41ee29 backend
+  if (dt && isNum(dt.offline_sec)) sec = Math.max(0, +dt.offline_sec);
+  else if (isNum(td.down_sec)) sec = +td.down_sec;
+  else if (isNum(td.seen_sec) && isNum(td.online_sec)) sec = Math.max(0, td.seen_sec - td.online_sec);
+  if (sec == null) return null;
+  if (sec < 60) return { sec: 0, missed: 0 };
+  let missed = dt && isNum(dt.missed_hashes) && dt.missed_hashes > 0 ? +dt.missed_hashes : (isNum(td.missed_hashes) ? +td.missed_hashes : 0);
+  if (!missed) {
+    const st = S.lot.stats;
+    const rate = st.today_avg_ths > 0 ? st.today_avg_ths * 1e12 : ((S.lot.odds && S.lot.odds.hashrate_hs) || 0);
+    missed = sec * rate;
   }
+  return { sec, missed };
+}
+function lcPoolDifficulty() {
+  const ap = activePool();
+  if (!ap) return 0;
+  if (isNum(ap.work_difficulty) && ap.work_difficulty > 0) return +ap.work_difficulty;
+  if (isNum(ap.difficulty) && ap.difficulty > 0) return +ap.difficulty;
+  if (isNum(ap.last_share_diff) && ap.last_share_diff > 0) return +ap.last_share_diff;
+  return 0;
+}
+function lcShareHealth() {
+  // New field: lottery.stats.share_health (delivered with /api/lottery and live.lottery) = { credited_pct, window_sec, warn }
+  const h = S.lot && S.lot.stats && S.lot.stats.share_health;
+  if (!h) return null;
+  if (isNum(h.credited_pct)) return h.credited_pct > 0 ? h : null;
+  // a41ee29 backend: { available, h1{ratio, samples, span_sec}, since_boot{ratio}, h24, status: ok|warn|unknown }
+  if (!h.available) return null;
+  const w = h.h1 && h.h1.samples > 0 && isNum(h.h1.ratio) && h.h1.ratio > 0 ? h.h1 : h.since_boot;
+  if (!w || !isNum(w.ratio) || w.ratio <= 0) return null;
+  return { credited_pct: w.ratio * 100, window_sec: w === h.h1 ? 3600 : Math.round(w.span_sec || 0), warn: h.status === "warn", status: h.status };
+}
+
+
+const LC_POOL_DIFF_TIP = "Pool difficulty is the minimum difficulty the pool accepts for one share. It is not the difficulty of your last share.";
+
+// Lottery: third line under Chance today, "Earned 335Q hashes so far · ~1 in 1.6M".
+function lcEarnedLine() {
+  const grid = $("#lotGrid");
+  if (!grid || grid.querySelector(":scope > .v3-empty")) return;
+  const first = grid.firstElementChild;
+  if (!first) return;
+  let line = first.querySelector(".lc-earned");
+  if (!line) {
+    line = document.createElement("div");
+    line.className = "lc-earned";
+    (first.querySelector(".sub") || first).after(line);
+  }
+  const h = lcHashesToday(), hpb = lcHashesPerBlock();
+  if (h > 0 && hpb > 0) {
+    const oneIn = hpb / h;
+    const ph = v3BP() === "iphone";
+    line.innerHTML = '<span class="lc-earned-k">Earned</span> ' + (ph ? '<b>' + esc(lcHashes(h)) + '</b> so far' : '<b>' + esc(lcHashes(h)) + '</b> hashes so far · ') + '<b class="lc-e2">' + esc(lcOneIn(oneIn)) + '</b>';
+    line.title = fmt(Math.round(h)) + " hashes today · about 1 in " + fmt(Math.round(oneIn)) + " chance earned so far today";
+  } else {
+    line.innerHTML = '<span class="lc-earned-k">Earned</span>—';
+    line.title = "No hashes counted yet today";
+  }
+}
+
+// Pool & shares: share health line under the accepted/stale/rejected strip.
+function lcHealthLine(off) {
+  const line = $("#lcHealth");
+  if (!line) return;
+  const h = lcShareHealth();
+  let cls = "", txt = "", tip = "";
+  if (off) {
+    cls = "off"; txt = "Share health unavailable while the miner is offline";
+  } else if (!h) {
+    cls = "off"; txt = "Share health · waiting for pool data";
+  } else {
+    const p = (+h.credited_pct).toFixed(2) + "%";
+    const win = lcDown(h.window_sec || 3600);
+    if (h.warn) {
+      cls = "warn";
+      txt = 'Pool credited <b>' + p + '</b> of submitted work · below 98% for ' + win;
+      tip = "Below 98% for at least " + win + ". Check the pool connection, the relay and stale shares.";
+    } else {
+      cls = "ok";
+      txt = 'Pool credited <b>' + p + '</b> of submitted work';
+      tip = "Work the pool credited compared with the work your miner submitted, over the last " + win + ". Normal is 98–102%.";
+    }
+  }
+  line.className = "lc-health " + cls;
+  line.innerHTML = '<i></i><span>' + txt + '</span>';
+  line.title = tip;
+}
+
+// Closest-call meter scale (lottery/mining cleanup). The bar is a log scale of
+// closeness from 1e-9 (left) to 1 (a block, right), so a tick for share
+// difficulty v sits at (log10(v / D) + 9) / 9. The left edge is D × 1e-9, which
+// moves with the network difficulty. Only decade ticks (1×10ⁿ) strictly inside
+// the axis are candidates; a tick is dropped when it is closer than 6% of the
+// axis to either end (12% on iPhone) or its label would come within 12px of the
+// start label, the end label or a tick already placed. A small "log" tag sits
+// before the start label. Recomputed on render, on resize and after fonts load.
+const LC_LOG_TIP = "Log scale: each equal step multiplies difficulty by 10. The axis starts at one billionth of the block difficulty.";
+function lcMeterPos(shareDiff, blockDiff) {
+  return Math.max(0, Math.min(100, (Math.log10(shareDiff / blockDiff) + 9) / 9 * 100));
+}
+// lotScaleTicks(blockDiff, {width, fontSize, phone}) → {start, end, ticks:[{v, pos, txt}]}
+function lotScaleTicks(bd, o = {}) {
+  const out = { start: 0, startTxt: "", endTxt: "block", ticks: [] };
+  if (!isNum(bd) || bd <= 0) return out;
+  bd = +bd;
+  const W = o.width || 600;
+  const fs = o.fontSize || 12;
+  const cw = fs * 0.6;
+  const width = (s) => s.length * cw;
+  const start = bd / 1e9;
+  out.start = start;
+  out.startTxt = lcTick(start);
+  out.endTxt = "block · " + lcTick(bd);
+  const cands = [];
+  for (let e = 3; e <= 30; e++) {
+    const v = Math.pow(10, e);
+    if (v <= start * 1.0001 || v >= bd * 0.9999) continue;
+    cands.push({ v, pos: lcMeterPos(v, bd), txt: lcTick(v) });
+  }
+  const GAP = 12;
+  const logW = width("log") + 6;
+  const leftBound = logW + width(out.startTxt) + GAP;
+  const rightBound = W - width(out.endTxt) - GAP;
+  const placed = [];
+  const fits = (c) => {
+    const x = c.pos / 100 * W, hw = width(c.txt) / 2;
+    if (x - hw < leftBound || x + hw > rightBound) return false;
+    return placed.every(p => Math.abs(p.pos / 100 * W - x) >= width(p.txt) / 2 + hw + GAP);
+  };
+  const minPct = o.phone ? 12 : 6;
+  for (const c of cands) {
+    if (c.pos < minPct || c.pos > 100 - minPct) continue;
+    if (fits(c)) placed.push(c);
+  }
+  placed.sort((a, b) => a.pos - b.pos);
+  out.ticks = placed;
+  out.logW = logW;
   return out;
 }
+function lcMeter() {
+  const meter = $("#lotMeter"), scale = meter && meter.querySelector(".scale"), track = meter && meter.querySelector(".track");
+  if (!scale || !track) return;
+  const bd = +(S.lot && S.lot.difficulty) || 0;
+  scale.classList.add("lc-scale");
+  track.querySelectorAll(".mk").forEach(m => m.remove());
+  const logTag = '<span class="lc-log" title="' + esc(LC_LOG_TIP) + '">log</span>';
+  if (!(bd > 0)) {
+    scale.innerHTML = logTag + '<span class="lc-tick lc-end">block</span>';
+    return;
+  }
+  const m = lotScaleTicks(bd, {
+    width: scale.clientWidth || 600,
+    fontSize: parseFloat(getComputedStyle(scale).fontSize) || 12,
+    phone: v3BP() === "iphone",
+  });
+  scale.innerHTML = logTag +
+    '<span class="lc-tick lc-start" style="left:' + m.logW.toFixed(1) + 'px" title="' + esc(fmt(Math.round(m.start))) + '">' + esc(m.startTxt) + '</span>' +
+    m.ticks.map(c => '<span class="lc-tick" style="left:' + c.pos.toFixed(2) + '%" title="' + esc(fmt(Math.round(c.v))) + '">' + esc(c.txt) + '</span>').join("") +
+    '<span class="lc-tick lc-end" title="' + esc(fmt(Math.round(bd))) + '">' + esc(m.endTxt) + '</span>';
+  m.ticks.forEach(c => { const i = document.createElement("i"); i.className = "mk"; i.style.left = c.pos.toFixed(2) + "%"; track.appendChild(i); });
+}
+let lcMeterT = 0;
+if (typeof window !== "undefined" && window.addEventListener) {
+  window.addEventListener("resize", () => { clearTimeout(lcMeterT); lcMeterT = setTimeout(lcMeter, 80); });
+}
+if (typeof document !== "undefined" && document.fonts) document.fonts.ready.then(lcMeter);
+
 /* ---------------- lottery: odds, tickets, best shares, blocks feed, badges ---------------- */
 const SFX = ["", "K", "M", "G", "T", "P", "E", "Z", "Y"];
 function big(v, d = 1) { if (!isNum(v)) return "—"; v = +v; let i = 0; while (Math.abs(v) >= 1000 && i < SFX.length - 1) { v /= 1000; i++; } return (i ? v.toFixed(v < 10 ? d : 0) : fmt(v)) + SFX[i]; }
@@ -3013,11 +3220,11 @@ const LOTTO = {
     const best = MINING.best() || o.best_share || 0;
     const cl = isNum(o.best_share_closeness) ? +o.best_share_closeness : (best > 0 && L.difficulty > 0 ? best / L.difficulty : 0);
     const w = cl > 0 ? Math.max(1.5, Math.min(100, (Math.log10(cl) + 9) / 9 * 100)) : 0;
-    const scale = lotScaleHTML(L.difficulty);
     if ($("#lotMeter")) {
       $("#lotMeter").innerHTML = `<div class="mh"><div><div class="lab">${v3ic("target")}Best share vs. a winning ticket</div><div class="mv"><b>${cl > 0 ? pct(cl) : "—"}</b><span>of a winning ticket</span></div></div><div class="mr"><span>Best share</span><b>${best > 0 ? big(best, 2) : "—"}</b><span>Block needs</span><b>${L.difficulty ? big(L.difficulty, 0) : "—"}</b></div></div>
-        <div class="track"><div class="fl" style="width:${w.toFixed(2)}%"></div>${scale.marks}<em class="knob" style="left:${w.toFixed(2)}%"></em></div>
-        <div class="scale">${scale.labels}<span style="left:auto;right:0">block${L.difficulty ? " · " + big(L.difficulty, 0) : ""}</span></div>`;
+        <div class="track"><div class="fl" style="width:${w.toFixed(2)}%"></div><em class="knob" style="left:${w.toFixed(2)}%"></em></div>
+        <div class="scale lc-scale"></div>`;
+      lcMeter();
     }
 
     const minerOn = !(S.data && S.data.ok === false) && o.hashrate_hs > 0;
@@ -3029,10 +3236,12 @@ const LOTTO = {
         $("#lotGrid").innerHTML = `
           <div><div class="lab">${v3ic("ticket")}Chance today</div><div class="lv a" title="${esc(has ? oneIn(o.one_in_per_day) : "—")}">${has ? "1 in " + mwCompact(o.one_in_per_day) : "—"}</div><div class="sub">${has ? `${pct(o.per_day)}/day · ${pct(o.per_year)}/year` : "waiting for data"}</div></div>
           <div><div class="lab">${v3ic("clock")}Time to block</div><div class="lv" title="${esc(has ? yrs(o.years_per_block) : "—")}">${has ? mwTime(o.years_per_block) : "—"}</div><div class="sub">${has ? `average at ${fmt(o.hashrate_hs / 1e12, 2)} TH/s` : "—"}</div></div>
-          <div><div class="lab">${v3ic("zap")}Tickets today</div><div class="lv" title="${esc(words(st.tickets_today))}">${mwCompact(st.tickets_today)}</div><div class="sub">1 hash = 1 ticket</div></div>
+          <div><div class="lab">${v3ic("zap")}Tickets today</div><div class="lv" title="${esc(words(st.tickets_today))}">${lcHashes(st.tickets_today)}</div><div class="sub">1 hash = 1 ticket</div></div>
           <div><div class="lab">${v3ic("box")}Block reward</div><div class="lv" title="${esc(rw ? (rw.usd ? usd(rw.usd) : btc(rw.total_sat)) : "—")}">${rw ? (rw.usd ? mwUSD(rw.usd) : btc(rw.total_sat)) : "—"}</div><div class="sub">${rw ? `${btc(rw.subsidy_sat)} + fees${rw.usd ? " · " + usd(rw.price_usd) + "/BTC" : ""}` : "—"}</div></div>`;
       }
     }
+
+    lcEarnedLine();
 
     const lb = (st.leaderboard || []).slice(0, 3);
     const bestHTML = lb.length
@@ -3042,17 +3251,6 @@ const LOTTO = {
     if ($("#feedBest")) $("#feedBest").innerHTML = bestHTML;
     if ($("#feedMiles")) $("#feedMiles").innerHTML = v3MilestonesHTML(best);
 
-    const bl = L.blocks || [];
-    const tipStr = L.tip_height ? "tip " + fmt(L.tip_height) : "";
-    if ($("#lotTipDesk")) $("#lotTipDesk").textContent = tipStr;
-    if ($("#feedTip")) $("#feedTip").textContent = tipStr;
-    const renderBlks = (n) => !net.network_on
-      ? `<div class="v3-empty">Network data off</div>`
-      : bl.length
-        ? bl.slice(0, n).map(b => `<div class="nb"><b>${fmt(b.height)}</b><span class="p" title="${esc(b.pool || "Unknown")}">${esc(b.pool || "Unknown")}</span><span class="t" data-rel="${b.time}">${rel(b.time)}</span></div>`).join("")
-        : `<div class="v3-empty">Waiting for blocks…</div>`;
-    if ($("#lotBlkDesk")) $("#lotBlkDesk").innerHTML = renderBlks(4);
-    if ($("#feedBlk")) $("#feedBlk").innerHTML = renderBlks(5);
 
     DASH.updateVitals();
     if (S.route === "badges") updateBadgesSheet();

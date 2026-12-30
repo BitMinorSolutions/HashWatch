@@ -3165,3 +3165,177 @@ body[data-d] #usMenu .mh .am-t { flex: 1; min-width: 0; overflow-wrap: anywhere;
 @media (min-width: 1360px) and (max-width: 1399.98px) {
   .app[data-d="mac"] #topbar { gap: 10px; padding-left: 16px; padding-right: 16px; }
 }
+
+/* HashWatch lottery/mining cleanup. Append after app.css (which already ends with the mid-width fixes). */
+
+/* ---------- 1. KPI row: 5 tiles, 3 on top, 2 wider below ---------- */
+.app .vitals.lc-vitals { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.app .vitals.lc-vitals .tile:nth-child(-n+3) { grid-column: span 2; }
+.app .vitals.lc-vitals .tile:nth-child(n+4) { grid-column: span 3; }
+.app[data-d="iphone"] .vitals.lc-vitals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.app[data-d="iphone"] .vitals.lc-vitals .tile:nth-child(-n+4) { grid-column: span 1; }
+.app[data-d="iphone"] .vitals.lc-vitals .tile:nth-child(5) { grid-column: span 2; }
+
+/* ---------- 2. Mining mini-grid ---------- */
+.app #secMining .mstats.lc-mstats > div:nth-child(n) { grid-column: 1 / -1; }
+.app #secMining .mstats.lc-mstats > div:nth-child(even) { border-left: 0; }
+.app #secMining .mstats.lc-mstats {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+.app #secMining .mstats.lc-mstats > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  align-content: center;
+  column-gap: 12px;
+  row-gap: 2px;
+  border-left: 0;
+  border-top: 0;
+  padding: 8px 16px;
+}
+.app #secMining .mstats.lc-mstats > div + div { border-top: 1px solid var(--line); }
+.app #secMining .lc-ms > span {
+  grid-column: 1; grid-row: 1;
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: var(--fs); line-height: 16px; color: var(--t2);
+  white-space: nowrap;
+}
+.app #secMining .lc-ms > small {
+  grid-column: 1; grid-row: 2;
+  font-size: var(--fs); line-height: 16px; color: var(--t3); font-weight: 400;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.app #secMining .lc-ms > b {
+  grid-column: 2; grid-row: 1 / 3;
+  align-self: center;
+  font-size: 20px; line-height: 24px; font-weight: 600; letter-spacing: -.02em;
+  font-variant-numeric: tabular-nums;
+}
+.app[data-d="windows"] #secMining .lc-ms > b { font-size: 22px; line-height: 26px; }
+.app #secMining .lc-pd { cursor: help; outline: none; }
+.app #secMining .lc-pd:focus-visible { box-shadow: inset 0 0 0 2px rgba(245,165,36,.45); }
+.app #secMining .lc-info {
+  display: inline-grid; place-items: center;
+  width: 13px; height: 13px; border-radius: 50%;
+  border: 1px solid rgba(255,255,255,.18);
+  font: 600 9px/1 'Geist', sans-serif; font-style: normal;
+  color: var(--t3);
+}
+.app[data-d="iphone"] #secMining .mstats.lc-mstats > div { padding: 8px 12px; }
+
+/* daily summary downtime */
+.app #mineToday .lc-down { white-space: nowrap; color: var(--t2); }
+.app #mineToday .lc-down i {
+  display: inline-block; width: 6px; height: 6px; border-radius: 50%;
+  background: var(--warn); margin: 0 6px 1px 0; vertical-align: middle;
+}
+.app #mineToday .lc-down-short { display: none; }
+@media (min-width: 768px) and (max-width: 1439.98px) {
+  .app #mineToday .lc-down-full { display: none; }
+  .app #mineToday .lc-down-short { display: inline; }
+}
+.app[data-d="iphone"] #mineToday .lc-down-full { display: none; }
+.app[data-d="iphone"] #mineToday .lc-down-short { display: inline; }
+
+/* ---------- 3. Meter log ticks ---------- */
+.app #lotMeter .scale.lc-scale span { position: absolute; white-space: nowrap; }
+.app #lotMeter .scale.lc-scale .lc-tick { right: auto; transform: translateX(-50%); color: var(--t3); font-variant-numeric: tabular-nums; }
+.app #lotMeter .scale.lc-scale .lc-start { transform: none; }
+.app #lotMeter .scale.lc-scale .lc-end { left: auto; right: 0; transform: none; }
+.app #lotMeter .scale.lc-scale .lc-log {
+  left: 0; transform: none;
+  font-size: 10px; line-height: 14px; letter-spacing: .06em;
+  color: var(--t3); opacity: .8;
+  border: 1px solid rgba(255,255,255,.10); border-radius: 4px;
+  padding: 0 3px; top: 1px;
+  cursor: help;
+}
+.app[data-d="iphone"] #lotMeter .scale span:nth-child(4) { display: block; }
+
+/* ---------- 4. Lottery ---------- */
+.app #lotGrid .lc-earned {
+  font-size: var(--fs); line-height: 16px; color: var(--t3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+.app #lotGrid .lc-earned b { color: var(--t2); font-weight: 550; }
+.app #lotGrid .lc-earned .lc-earned-k {
+  display: inline-block; margin-right: 6px;
+  color: var(--a2); font-weight: 550;
+}
+.app:not([data-d="iphone"]) #lotGrid > div:first-child { grid-template-rows: auto auto auto; }
+.app:not([data-d="iphone"]) #lotGrid > div:first-child .lc-earned { grid-column: 1 / 3; grid-row: 3; }
+.app[data-d="iphone"] #lotGrid .lc-earned { margin-top: 2px; }
+
+@media (min-width: 768px) {
+  .app:not([data-d="iphone"]) .lotto { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+  .app:not([data-d="iphone"]) .lotto > .lsub.lc-best {
+    grid-column: 2; grid-row: 3;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .app:not([data-d="iphone"]) .lsub.lc-best .bs {
+    grid-template-columns: 18px minmax(0, 1fr) auto;
+    gap: 10px;
+  }
+}
+.app[data-d="iphone"] .feed.lc-feed .cols2 { grid-template-columns: minmax(0, 1fr); }
+
+/* ---------- 5. Share health ---------- */
+.app .lc-health {
+  display: flex; align-items: center; gap: 8px;
+  margin-top: 8px;
+  font-size: var(--fs); line-height: 16px; color: var(--t2);
+  min-width: 0;
+}
+.app .lc-health i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--t3); }
+.app .lc-health.ok i { background: var(--ok, #3ccf8e); box-shadow: 0 0 0 3px rgba(60,207,142,.14); }
+.app .lc-health.warn i { background: var(--warn); box-shadow: 0 0 0 3px rgba(240,180,76,.16); }
+.app .lc-health span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app .lc-health b { color: var(--t1); font-weight: 600; font-variant-numeric: tabular-nums; }
+.app .lc-health.warn, .app .lc-health.warn b { color: var(--warn); }
+.app[data-d="windows"] .lc-health { margin-top: 6px; }
+
+/* footer after removing Best share: 6 stats */
+.app[data-d="windows"] .ps .kv.kfoot.lc-kfoot { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.app[data-d="mac"] .ps .kv.kfoot.lc-kfoot { grid-template-columns: repeat(6, auto); justify-content: space-between; }
+@media (min-width: 1280px) and (max-width: 1359.98px) {
+  .app[data-d="mac"] .ps .kv.kfoot.lc-kfoot { grid-template-columns: repeat(3, auto); }
+}
+
+/* ---------- fixes after first render ---------- */
+.app #lotMeter .scale.lc-scale .lc-log { font-size: 12px; line-height: 14px; letter-spacing: .02em; padding: 0 3px; top: 0; }
+.app #secMining .lc-info { width: 14px; height: 14px; font-size: 12px; font-weight: 600; }
+.app[data-d="iphone"] #lotGrid .lc-earned { white-space: normal; overflow: visible; }
+.app[data-d="iphone"] #lotGrid .lc-earned b:last-child { display: block; }
+.app[data-d="iphone"] #mineToday { white-space: normal; }
+.app[data-d="iphone"] .vitals.lc-vitals .tile:nth-child(5) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: 16px auto;
+  align-content: center;
+  column-gap: 12px;
+}
+.app[data-d="iphone"] .vitals.lc-vitals .tile:nth-child(5) .tl { grid-column: 1; grid-row: 1; }
+.app[data-d="iphone"] .vitals.lc-vitals .tile:nth-child(5) .sub { grid-column: 1; grid-row: 2; align-self: center; }
+.app[data-d="iphone"] .vitals.lc-vitals .tile:nth-child(5) .val { grid-column: 2; grid-row: 1 / 3; align-self: center; }
+.app[data-d="iphone"] .vitals.lc-vitals .tile:nth-child(5) .spark { display: none; }
+.app #mineToday .lc-sep { white-space: pre; }
+.app #mineToday .lc-nb { white-space: nowrap; }
+.app[data-d="iphone"] #lotGrid .lc-earned b:last-child { display: inline; }
+.app[data-d="iphone"] #lotGrid .lc-earned .lc-e2 { display: block !important; }
+.app[data-d="windows"] #lotMeter .scale.lc-scale .lc-log { font-size: 13px; line-height: 15px; }
+/* iPhone: the card title already says Best shares; drop the repeated inner heading. */
+.app[data-d="iphone"] .feed.lc-feed .cols2 h3 { display: none; }
+.app[data-d="iphone"] .feed.lc-feed .cols2 { margin-top: 6px; }
+
+/* Windows (≥1600): the earned line adds ~16px to Chance today. Tighten the Lottery card so Block reward's subtitle stays inside the card. */
+.app[data-d="windows"] #secLotto { padding-top: 14px; padding-bottom: 10px; }
+.app[data-d="windows"] #secLotto > .meter { margin-top: 8px; padding-top: 4px; padding-bottom: 4px; }
+.app[data-d="windows"] #secLotto .track { margin-top: 8px; margin-bottom: 6px; }
+.app[data-d="windows"] #secLotto > .lgrid,
+.app[data-d="windows"] #secLotto > .lsub { margin-top: 6px; }
+/* Daily line: the " · " before downtime is drawn by CSS so iPhone can drop it when the downtime moves to its own line. */
+.app #mineToday .lc-down::before { content: "·"; white-space: pre; padding: 0 .35em; color: var(--t3); }
+.app[data-d="iphone"] #mineToday .lc-down { display: block; }
+.app[data-d="iphone"] #mineToday .lc-down::before { content: none; }
+.app[data-d="windows"] #secMining .lc-info { width: 15px; height: 15px; font-size: 13px; }

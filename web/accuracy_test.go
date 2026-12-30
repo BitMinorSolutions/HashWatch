@@ -217,7 +217,8 @@ func TestMiningViewAndHeroLabel(t *testing.T) {
 		`id="mineToday"`,
 		`id="dashAlert"`,
 		"Guesses this round",
-		"Shares &amp; worker",
+		"Pool difficulty", // lottery/mining cleanup: replaces Pool, Shares & worker, Last share
+		"minimum per share",
 		"Last share",
 		"Hidden while the miner is offline",
 		"prefers-reduced-motion",
