@@ -1287,3 +1287,103 @@ body.lr-on .app[data-d="iphone"] #lrDrawer .lr-drawer-hd #lrDrawerClose {
     width: 44px; height: 44px; min-width: 44px; min-height: 44px;
   }
 }
+
+/* Chip heat scale — append after shipped layout-review.css */
+body.lr-on .app #secHealth #lrChipsBlock .cb.heat .cbt {
+  background: #1b1f25 !important;
+}
+body.lr-on .app #secHealth #lrChipsBlock .cb.heat .cbt > b {
+  background: var(--heat) !important;
+  opacity: 1;
+  box-shadow: none !important;
+  overflow: hidden;
+}
+body.lr-on .app #secHealth #lrChipsBlock .cb.heat.hot .cbt > b {
+  background: var(--heat) !important;
+  box-shadow: 0 0 0 1px #0e1013, 0 0 0 2px var(--heat-ring), 0 0 10px 2px color-mix(in srgb, var(--heat) 45%, transparent) !important;
+  z-index: 2;
+}
+body.lr-on .app #secHealth #lrChipsBlock .cb.heat .cbt .hd {
+  top: -10px;
+  background: var(--heat);
+  box-shadow: none;
+}
+body.lr-on .app #secHealth #lrChipsBlock .cb.heat .heat-limit {
+  position: absolute;
+  left: -3px;
+  right: -3px;
+  height: 1px;
+  background: #c4cad3;
+  box-shadow: 0 1px 0 #0e1013, 0 -1px 0 rgba(14,16,19,.65);
+  z-index: 3;
+  pointer-events: none;
+}
+body.lr-on .app #secHealth #lrChipsBlock .cb.heat .heat-cap {
+  position: absolute;
+  inset: 0 0 auto;
+  display: block;
+  background: repeating-linear-gradient(-45deg, transparent 0 2px, rgba(14,16,19,.78) 2px 4px);
+  pointer-events: none;
+}
+body.lr-on .app #secHealth #lrChipsBlock .cb.heat .cv {
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  color: var(--heat-text) !important;
+  font-weight: 450;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+body.lr-on .app #secHealth #lrChipsBlock .cb.heat.hot .cv { font-weight: 600; }
+body.lr-on .app #secHealth #lrChipsBlock .cb.heat .ci { color: var(--t3); }
+body.lr-on .app #secHealth #lrChipsBlock .cb.heat .heat-warning {
+  display: block;
+  width: 5px;
+  height: 5px;
+  flex: none;
+  fill: currentColor;
+}
+body.lr-on .app #secHealth #lrHealthVerdict.bad { color: #f06363; }
+body.lr-on .app #secHealth > .lr-cfoot .heat-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 1 1 0;
+  min-width: 0;
+  justify-content: center;
+  color: var(--t3);
+  font-size: var(--lr-sm);
+  line-height: 16px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+body.lr-on .app #secHealth > .lr-cfoot .heat-legend[hidden] { display: none; }
+body.lr-on .app #secHealth > .lr-cfoot .heat-legend i {
+  display: block;
+  flex: 1 1 24px;
+  min-width: 24px;
+  max-width: 110px;
+  height: 4px;
+  border-radius: 2px;
+}
+body.lr-on .app #secHealth > .lr-cfoot > :not(.heat-legend) { flex: none; white-space: nowrap; }
+
+@media (max-width: 439.98px) {
+  body.lr-on .app #secHealth > .lr-cfoot .heat-legend { display: none; }
+  body.lr-on .app #secHealth #lrChipsBlock .cbars { gap: 3px; }
+}
+
+/* Keep Fahrenheit warning labels separated when 12 chips share an iPhone row. */
+@media (max-width: 599.98px) {
+  body.lr-on .app #secHealth #lrChipsBlock .cb.heat .cv { position: relative; }
+  body.lr-on .app #secHealth #lrChipsBlock .cb.heat .heat-warning {
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 2px);
+    transform: translateX(-50%);
+    width: 6px;
+    height: 6px;
+  }
+}

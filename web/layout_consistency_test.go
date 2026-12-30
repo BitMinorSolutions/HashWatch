@@ -48,6 +48,7 @@ const unitStr = () => ' °C', unitBare = () => '°C';
 const toUnit = (v, d=0) => d ? Number(v).toFixed(d) : String(Math.round(v));
 const syncChipBarUnits = () => {};
 const fmtCompactDiff = String, escHtml = String;
+const renderChipHeat = () => {}, watchHeat = () => {};
 const restartText = () => '', lifetimeHashes = String, fmtCompactCount = String;
 `
 	const checks = `
