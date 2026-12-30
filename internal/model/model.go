@@ -103,6 +103,14 @@ type Shares struct {
 	TotalMH *float64 `json:"total_mh,omitempty"`
 }
 
+// PoolRelay describes a local translator proxy. It contains only sanitized
+// connection addresses, never payout addresses or worker identities.
+type PoolRelay struct {
+	Endpoint string `json:"endpoint"`
+	Upstream string `json:"upstream"`
+	Protocol string `json:"protocol"`
+}
+
 type Pool struct {
 	ID             int      `json:"id"`
 	URL            string   `json:"url"`
@@ -124,6 +132,8 @@ type Pool struct {
 	BlockHeight    int64    `json:"block_height"`
 	GetFailures    *float64 `json:"get_failures"`
 	RemoteFailures *float64 `json:"remote_failures"`
+
+	Relay *PoolRelay `json:"relay,omitempty"`
 }
 
 type Chips struct {

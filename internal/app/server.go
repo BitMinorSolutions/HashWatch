@@ -507,6 +507,7 @@ func (s *Server) live(w http.ResponseWriter, r *http.Request) {
 	if s.role(r) != RoleAdmin {
 		data = model.RedactSnapshotForView(v.Latest)
 	}
+	data = s.relayView(r, id, data)
 	out := map[string]any{"server_time": time.Now().Unix(), "data": data, "last_ok": v.LastOK,
 		"last_err": v.LastErr, "history": v.History, "poll_seconds": v.Poll, "next_poll_unix": v.NextAt, "can_control": s.canControlBy(r, id),
 		"local_viewer": IsLocal(r), "view_only": s.role(r) == RoleView || (s.role(r) == RoleUser && !s.canControlBy(r, id))}
@@ -735,6 +736,7 @@ func (s *Server) canControl(id string) bool {
 func (s *Server) ctlReply(w http.ResponseWriter, r *http.Request, res cgminer.Result, snap *model.Snapshot, err error) {
 	out := map[string]any{"ok": err == nil && res.OK, "status": res.Status, "message": res.Message, "sent": res.Sent}
 	if snap != nil {
+		snap = clearPoolRelays(snap)
 		out["control"] = snap.Control
 		out["data"] = snap
 		if s.role(r) != RoleAdmin { // payout addresses never reach a user account

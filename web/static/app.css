@@ -2672,3 +2672,370 @@ body[data-d] #usMenu .mh {
 }
 body[data-d] #usMenu .mh > .av { flex: none; width: 36px; height: 36px; }
 body[data-d] #usMenu .mh .am-t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+
+/* HashWatch mid-width fixes. Append after v0.9.14 app.css. */
+
+/* ---------- KPI tiles ---------- */
+.app .vitals { min-width: 0; }
+.app .vitals .tile { container-type: inline-size; container-name: mw-kpi; }
+.app .vitals .tile .val { min-width: 0; max-width: 100%; white-space: nowrap; }
+.app .vitals .tile .val > span:first-child { flex: none; }
+.app .vitals .tile .val .unit { flex: none; }
+.app .vitals .tile .val[data-fit] { font-size: var(--mw-fit); }
+.app .vitals .tile .val[data-fit] .unit { font-size: 12px; margin-left: 3px; }
+.app .vitals .mw-short { display: none; }
+.app .vitals .mw-full { display: inline; }
+
+@media (min-width: 1280px) and (max-width: 1600px) {
+  /* Give the six KPIs one more column; the hero has unused space beside its value. */
+  .app[data-d="mac"] .main {
+    grid-template-areas:
+      "hero hero hero hero hero hero hero vit vit vit vit vit"
+      "mine mine mine mine mine mine lot lot lot lot lot lot"
+      "th th th th ps ps ps ps ps ctl ctl ctl";
+  }
+  .app[data-d="windows"] .main {
+    grid-template-areas:
+      "hero hero hero hero hero hero hero vit vit vit vit vit"
+      "mine mine mine mine mine mine lot lot lot lot lot lot"
+      "th th th th ps ps ps ps ps ctl ctl ctl";
+  }
+  .app[data-d="mac"] .vitals .tile { padding-left: 14px; padding-right: 14px; }
+  .app[data-d="windows"] .vitals .tile { padding-left: 16px; padding-right: 16px; }
+}
+
+@container mw-kpi (max-width: 149px) {
+  .app .vitals #vUpS .mw-full { display: none; }
+  .app .vitals #vUpS .mw-short { display: inline; }
+}
+/* Hero */
+.app .hero-top > div:first-child { min-width: 0; }
+.app .hero-side { flex: none; }
+.app .hero .hv { white-space: nowrap; }
+
+/* ---------- Lottery ---------- */
+.app .mw-day-full { display: inline; }
+.app .mw-day-short { display: none; }
+
+@media (min-width: 768px) {
+  .app:not([data-d="iphone"]) .lotto {
+    grid-template-columns: minmax(0, 1.18fr) minmax(0, .80fr) minmax(0, 1.10fr);
+    column-gap: 16px;
+    container-type: inline-size;
+    container-name: mw-lotto;
+  }
+  .app:not([data-d="iphone"]) .lotto > .lgrid {
+    min-width: 0;
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: repeat(4, minmax(max-content, 1fr));
+  }
+  .app:not([data-d="iphone"]) .lgrid > div {
+    min-width: 0;
+    min-height: 0;
+    grid-template-columns: max-content minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    column-gap: 8px;
+  }
+  .app:not([data-d="iphone"]) .lgrid .lab { min-width: 0; }
+  .app:not([data-d="iphone"]) .lgrid .lv {
+    min-width: 0;
+    max-width: 100%;
+    justify-self: end;
+    font-size: 16px;
+    line-height: 20px;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .app:not([data-d="iphone"]) .lgrid .sub {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 12px;
+    line-height: 15px;
+  }
+  .app:not([data-d="iphone"]) .lotto > .lsub {
+    min-width: 0;
+    padding-left: 16px;
+    grid-template-columns: minmax(0, .80fr) minmax(0, 1.10fr);
+    gap: 16px;
+  }
+  .app[data-d="windows"] .lgrid .lv { font-size: 19px; line-height: 23px; }
+  .app[data-d="windows"] .lgrid .sub { font-size: 13px; line-height: 17px; }
+}
+
+@media (min-width: 768px) and (max-width: 1600px) {
+  .app:not([data-d="iphone"]) #lotBestDesk .mw-day-full { display: none; }
+  .app:not([data-d="iphone"]) #lotBestDesk .mw-day-short { display: inline; }
+}
+@media (min-width: 768px) {
+  .app:not([data-d="iphone"]) .lsub .bs {
+    grid-template-columns: 18px minmax(0, auto) minmax(0, 1fr);
+    gap: 6px;
+    white-space: nowrap;
+  }
+  .app:not([data-d="iphone"]) .lsub .bs .t { text-align: right; white-space: nowrap; }
+  .app:not([data-d="iphone"]) .lsub .nb { gap: 8px; white-space: nowrap; }
+  .app:not([data-d="iphone"]) .lsub .nb .p { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+}
+
+/* Narrow desktop / tablet fallback when the Lottery card itself is narrow. */
+@container mw-lotto (max-width: 559px) {
+  .app:not([data-d="iphone"]) .lgrid .lv { font-size: 14px; line-height: 18px; }
+}
+
+/* ---------- Pool ---------- */
+@media (min-width: 768px) {
+  .app:not([data-d="iphone"]) #secMining .mbody {
+    grid-template-columns: minmax(0, 1.04fr) minmax(0, 1.12fr);
+    gap: 16px;
+  }
+  .app:not([data-d="iphone"]) #secMining .mstats {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .app:not([data-d="iphone"]) #secMining .mstats > div {
+    grid-column: span 6;
+    padding-left: 12px;
+    padding-right: 12px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+  .app:not([data-d="iphone"]) #secMining .mstats > div:nth-child(1) { grid-column: 1 / span 8; }
+  .app:not([data-d="iphone"]) #secMining .mstats > div:nth-child(2) { grid-column: 9 / span 4; }
+  .app:not([data-d="iphone"]) #secMining .mstats > div:nth-child(3) { grid-column: 1 / span 6; }
+  .app:not([data-d="iphone"]) #secMining .mstats > div:nth-child(4) { grid-column: 7 / span 6; }
+}
+.app #secMining .mstats > .mw-pool {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+}
+.app #secMining .mstats .mw-pool > b {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  font-size: 15px;
+  line-height: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.app #secMining .mstats .mw-pool > .mw-pool-address {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-size: 12px;
+  line-height: 15px;
+  font-weight: 400;
+  color: var(--t3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  letter-spacing: 0;
+}
+.app[data-d="windows"] #secMining .mstats .mw-pool > b { font-size: 17px; line-height: 21px; }
+
+@media (min-width: 768px) {
+  .app:not([data-d="iphone"]) #secMining .guess { container-type: inline-size; container-name: mw-guess; }
+  .app:not([data-d="iphone"]) #secMining .gv {
+    white-space: nowrap;
+    font-size: clamp(26px, 12cqi, 40px);
+    line-height: 1.1;
+  }
+  .app[data-d="windows"] #secMining .gv { font-size: clamp(26px, 12cqi, 48px); }
+}
+
+@media (min-width: 768px) and (max-width: 1599.98px) {
+  .app[data-d="mac"] #secMining .time { margin-top: 12px; }
+  .app[data-d="mac"] #secMining .mbody { margin-top: 12px; }
+  .app[data-d="mac"] #secMining .today { margin-top: 10px; padding-top: 10px; }
+  .app[data-d="mac"] #secMining .guess { gap: 4px; }
+  .app[data-d="mac"] #secMining .gv { line-height: 1; }
+}
+
+.app[data-d="iphone"] #secMining .mstats {
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+}
+.app[data-d="iphone"] #secMining .mstats > div { padding-left: 10px; padding-right: 10px; }
+.app[data-d="iphone"] #secMining .mstats > div:nth-child(1) { grid-column: 1 / span 8; }
+.app[data-d="iphone"] #secMining .mstats > div:nth-child(2) { grid-column: 9 / span 4; }
+.app[data-d="iphone"] #secMining .mstats > div:nth-child(3) { grid-column: 1 / span 6; }
+.app[data-d="iphone"] #secMining .mstats > div:nth-child(4) { grid-column: 7 / span 6; }
+
+.app[data-d="iphone"] #lotGrid > div { min-width: 0; }
+.app[data-d="iphone"] #lotGrid .lv {
+  font-size: 20px;
+  line-height: 24px;
+  white-space: nowrap;
+}
+.app[data-d="iphone"] #lotGrid .sub {
+  white-space: normal;
+  overflow: visible;
+}
+
+/* Give the Lottery rows enough vertical room without increasing card height. */
+@media (min-width: 768px) and (max-width: 1599.98px) {
+  .app[data-d="mac"] .lotto { padding-top: 12px; padding-bottom: 12px; }
+  .app[data-d="mac"] .lotto > .meter {
+    margin-top: 8px;
+    padding: 8px 14px;
+  }
+  .app[data-d="mac"] #lotMeter .mh { align-items: center; gap: 12px; }
+  .app[data-d="mac"] #lotMeter .mh > div:first-child {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+  }
+  .app[data-d="mac"] #lotMeter .mv { margin-top: 0; }
+  .app[data-d="mac"] #lotMeter .track { margin: 8px 0 6px; }
+  .app[data-d="mac"] .lotto > .lgrid,
+  .app[data-d="mac"] .lotto > .lsub { margin-top: 8px; }
+  .app[data-d="mac"] .lgrid > div {
+    padding: 1px 0;
+    grid-template-rows: 20px 16px;
+    align-content: center;
+  }
+  .app[data-d="mac"] .lgrid .lv { line-height: 20px; }
+  .app[data-d="mac"] .lgrid .sub { line-height: 16px; }
+}
+
+/* Keep supporting text readable when space is tight. */
+@media (min-width: 768px) {
+  .app #secMining #guessSub {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: normal;
+    line-height: 16px;
+  }
+}
+@media (min-width: 768px) and (max-width: 1439.98px) {
+  .app:not([data-d="iphone"]) .lotto { column-gap: 12px; }
+  .app:not([data-d="iphone"]) .lotto > .lsub { padding-left: 12px; gap: 12px; }
+  .app:not([data-d="iphone"]) .lsub .nb { gap: 6px; }
+}
+.app .vitals .tile:has(#vPowS) { grid-template-rows: 16px auto minmax(16px, auto) minmax(0, 1fr); }
+.app[data-d="windows"] .vitals .tile:has(#vPowS) { grid-template-rows: 18px auto minmax(18px, auto) minmax(0, 1fr); }
+.app[data-d="iphone"] .vitals .tile:has(#vPowS) { grid-template-rows: 16px 30px minmax(16px, auto) minmax(0, 1fr); }
+.app .vitals #vPowS {
+  height: auto;
+  min-height: 16px;
+  white-space: normal;
+  overflow: visible;
+  line-height: 16px;
+}
+
+.app .vitals #vPowS .mw-power-part { display: inline-block; max-width: 100%; white-space: nowrap; }
+
+/* Preserve the existing single message when Lottery network data is off. */
+@media (min-width: 768px) {
+  .app:not([data-d="iphone"]) #lotGrid:has(> .v3-empty) { grid-template-rows: 1fr; }
+  .app:not([data-d="iphone"]) #lotGrid > .v3-empty {
+    display: flex;
+    grid-template-rows: none;
+  }
+}
+
+.app[data-d="iphone"] #secMining .mstats > .mw-pool { padding-top: 4px; padding-bottom: 4px; }
+
+/* ---------- Addendum: Pool & shares legend and rows ---------- */
+.app #psStrip .mw-count, .app #psStrip .mw-count-full { display: inline; }
+.app #psStrip .mw-count-short { display: none; }
+@media (min-width: 1280px) and (max-width: 1600px) {
+  .app #psStrip .mw-count-short { display: inline; }
+  .app #psStrip .mw-count-full { display: none; }
+  .app #psStrip, .app #psStrip .shbar { min-width: 0; }
+  .app #psStrip .bl {
+    flex-wrap: wrap;
+    column-gap: 12px;
+    row-gap: 2px;
+    max-width: 100%;
+    overflow: visible;
+    white-space: nowrap;
+  }
+  .app #psStrip .bl > span { flex: 0 0 auto; max-width: 100%; }
+}
+
+.app #psPools .mw-row-label { font-family: 'Geist', system-ui, sans-serif; }
+.app #psPools .mw-row-sub {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+}
+.app #psPools .mw-row-address {
+  min-width: 0;
+  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--t3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.app #psPools .mw-row-sub .wk { min-width: 0; margin-top: 0; }
+.app:not([data-d="iphone"]) #psPools .mw-pool-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+}
+.app:not([data-d="iphone"]) #psPools .mw-pool-row > .mw-row-label { max-width: 100%; }
+.app[data-d="iphone"] #psPools .mw-pool-row .mw-row-sub { margin-top: 1px; }
+
+.app[data-d="iphone"] #psPools .pool:not(.hd) {
+ grid-template-rows:auto auto;
+ row-gap:1px;
+ column-gap:8px;
+ align-content:center;
+}
+.app[data-d="iphone"] #psPools .pool:not(.hd) > .pn { grid-column:1; grid-row:1 / 3; }
+.app[data-d="iphone"] #psPools .pool:not(.hd) > .mw-pool-row { display:contents; }
+.app[data-d="iphone"] #psPools .mw-row-label { grid-column:2; grid-row:1; }
+.app[data-d="iphone"] #psPools .mw-row-sub { grid-column:2 / 5; grid-row:2; margin-top:0; gap:8px; }
+.app[data-d="iphone"] #psPools .pool:not(.hd) > .c:not(.rej) { grid-column:3; grid-row:1; }
+.app[data-d="iphone"] #psPools .pool:not(.hd) > .pill { grid-column:5; grid-row:1; }
+
+@media (min-width:1280px) and (max-width:1439.98px) {
+ .app #psPools .pool { gap:6px; grid-template-columns:20px minmax(0,1fr) auto auto auto; }
+ .app #psPools .pool .pn { width:20px; }
+ .app #psPools .pool .pill { padding-left:6px; padding-right:6px; }
+ .app #psPools .mw-pool-row, .app #psPools .mw-row-sub { gap:6px; }
+}
+.app[data-d="iphone"] #psPools .pool:not(.hd) { row-gap: 0; }
+.app[data-d="iphone"] #psPools .mw-row-label { line-height: 18px; }
+.app[data-d="iphone"] #psPools .mw-row-sub { line-height: 16px; }
+.app[data-d="iphone"] #psPools .mw-row-sub .wk { line-height: 16px; }
+.app[data-d="iphone"] #psPools .mw-row-address { line-height: 16px; }
+.app[data-d="iphone"] #psPools .pool:not(.hd) > .pill { grid-row: 1 / 3; align-self: center; }
+
+/* Narrow mid-width screens: keep the full pool address and worker readable. */
+
+@media (min-width:1280px) and (max-width:1439.98px) {
+ .app:not([data-d="iphone"]) #psPools .pool:not(.hd) {
+   height:auto; min-height:32px; row-gap:0; padding:2px 0;
+ }
+ .app:not([data-d="iphone"]) #psPools .mw-pool-row { display:contents; }
+ .app:not([data-d="iphone"]) #psPools .pool:not(.hd) > .pn { grid-column:1; grid-row:1 / 3; }
+ .app:not([data-d="iphone"]) #psPools .mw-row-label { grid-column:2; grid-row:1; line-height:15px; }
+ .app:not([data-d="iphone"]) #psPools .mw-row-sub { grid-column:2 / 5; grid-row:2; line-height:14px; font-size:12px; }
+ .app:not([data-d="iphone"]) #psPools .mw-row-sub .wk { line-height:14px; font-size:12px; }
+ .app:not([data-d="iphone"]) #psPools .mw-row-address { line-height:14px; }
+ .app:not([data-d="iphone"]) #psPools .pool:not(.hd) > .c:not(.rej) { grid-column:3; grid-row:1; line-height:15px; }
+ .app:not([data-d="iphone"]) #psPools .pool:not(.hd) > .rej { grid-column:4; grid-row:1; line-height:15px; }
+ .app:not([data-d="iphone"]) #psPools .pool:not(.hd) > .pill { grid-column:5; grid-row:1 / 3; }
+ .app:not([data-d="iphone"]) #psStrip { gap:12px; }
+ .app:not([data-d="iphone"]) #psStrip .bl { column-gap:8px; }
+}
+
+@media (min-width:1560px) and (max-width:1600px) {
+ .app[data-d="windows"] .ps .kv.kfoot {
+   grid-template-columns:repeat(7,auto); justify-content:space-between; column-gap:8px;
+ }
+}

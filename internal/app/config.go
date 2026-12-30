@@ -86,6 +86,9 @@ type ConfigData struct {
 	// PiMode: the Mac app shows the HashWatch at PiURL instead of reading miners itself.
 	PiMode bool   `json:"pi_mode,omitempty"`
 	PiURL  string `json:"pi_url,omitempty"`
+	// SV2ProxyList optionally defines local translator relays for pool labels.
+	// Raw JSON keeps a malformed optional entry from affecting other settings.
+	SV2ProxyList json.RawMessage `json:"sv2_proxies,omitempty"`
 	// V2 placeholders (unused in v0.5.x, kept so the file format doesn't change later).
 	Locations   []Location   `json:"locations,omitempty"`
 	Plan        string       `json:"plan,omitempty"` // "" / "free"; V2 may add "pro"
