@@ -3339,3 +3339,94 @@ body[data-d] #usMenu .mh .am-t { flex: 1; min-width: 0; overflow-wrap: anywhere;
 .app[data-d="iphone"] #mineToday .lc-down { display: block; }
 .app[data-d="iphone"] #mineToday .lc-down::before { content: none; }
 .app[data-d="windows"] #secMining .lc-info { width: 15px; height: 15px; font-size: 13px; }
+
+/* ---------- Designer review: Controls segments and Pool & shares worker priority ---------- */
+.app:not([data-d="iphone"]) #secControls > .crow:not(.light) {
+  column-gap: 12px;
+}
+.app #secControls :is(#wsSeg, #fanSeg) {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  gap: 2px;
+}
+.app #secControls :is(#wsSeg, #fanSeg) > button {
+  flex: 1 1 0;
+  min-width: 0;
+  box-sizing: border-box;
+  padding-left: 4px;
+  padding-right: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+/* Below 1600px, narrow Controls tiles (4 columns under 1360px, 3 columns from 1360px)
+   put the label and the segmented control on separate rows. */
+@media (min-width: 1024px) and (max-width: 1599.98px) {
+  .app[data-d="mac"] #secControls > .crow:not(.light) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .app[data-d="mac"] #secControls > .crow:not(.light) > .cl {
+    width: 100%;
+  }
+  .app[data-d="mac"] #secControls > .crow:not(.light) > .seg {
+    width: 100%;
+    justify-self: stretch;
+  }
+}
+
+.app #psPools .mw-row-sub > .mw-row-address {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.app #psPools .mw-row-sub > .wk {
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+.app #psPools .mw-row-sub > .wk:empty { display: none; }
+.app #psPools .mw-row-port { display: inline; }
+@media (max-width: 1511.98px) {
+  .app #psPools .mw-row-port { display: none; }
+}
+
+/* Fit the stacked Controls into the fixed-height Mac dashboard without clipping. */
+@media (min-width: 1024px) and (max-width: 1599.98px) {
+  .app[data-d="mac"] #secControls {
+    gap: 6px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+  .app[data-d="mac"] #secControls > * { flex-shrink: 0; }
+  .app[data-d="mac"] #secControls > .crow:not(.light) { gap: 3px; }
+  .app[data-d="mac"] #secControls > .crow:not(.light) > .cl {
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    line-height: 18px;
+  }
+  .app[data-d="mac"] #secControls > .crow:not(.light) > .cl > b { flex: none; }
+  .app[data-d="mac"] #secControls :is(#wsSeg, #fanSeg) > button { height: 26px; }
+  .app[data-d="mac"] #secControls > .autos { margin-top: auto; padding-top: 6px; }
+}
+
+/* Single-line pool rows: label, host and worker share one flex line.
+   The worker keeps its full width; the label and host shrink first. */
+@media (max-width: 1279.98px), (min-width: 1440px) {
+  .app:not([data-d="iphone"]) #psPools .mw-pool-row {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .app:not([data-d="iphone"]) #psPools .mw-pool-row > .mw-row-sub { display: contents; }
+  .app:not([data-d="iphone"]) #psPools .mw-pool-row > .mw-row-label,
+  .app:not([data-d="iphone"]) #psPools .mw-pool-row > .mw-row-sub > .mw-row-address {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+}

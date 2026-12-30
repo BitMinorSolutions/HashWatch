@@ -2905,10 +2905,16 @@ function mwPoolRowHTML(p, worker) {
     if (ep) address = ep.address;
   }
   if (address === info.label) address = "";
-  return '<div class="pu mw-pool-row" title="' + esc(info.title) + '">' +
+  // Narrow screens hide only the port; the tooltip always keeps the full host:port.
+  const endpoint = mwEndpoint(address);
+  const shown = endpoint && endpoint.port
+    ? esc(endpoint.host) + '<span class="mw-row-port">:' + esc(endpoint.port) + '</span>'
+    : esc(address);
+  const title = address && (info.title || "").indexOf(address) < 0 ? info.title + " | " + address : info.title;
+  return '<div class="pu mw-pool-row" title="' + esc(title) + '">' +
     '<div class="url mw-row-label">' + esc(info.label) + '</div>' +
     '<div class="mw-row-sub">' +
-    (address ? '<span class="mw-row-address">' + esc(address) + '</span>' : '') +
+    (address ? '<span class="mw-row-address" title="' + esc(address) + '">' + shown + '</span>' : '') +
     '<div class="wk">' + esc(worker) + '</div></div></div>';
 }
 
