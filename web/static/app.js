@@ -2190,7 +2190,7 @@ const MINING = {
     if ($("#mineToday")) {
       if (td) {
         const upH = td.online_sec ? Math.floor(td.online_sec / 3600) + "h " + Math.floor((td.online_sec % 3600) / 60) + "m" : "—";
-        $("#mineToday").innerHTML = `Today <b>${fmt(td.shares || 0)} shares</b> · best <b>${td.best_share ? big(td.best_share, 2) : (best ? big(best, 2) : "—")}</b> · uptime ${upH}`;
+        $("#mineToday").innerHTML = `Today <b>${fmt(td.shares || 0)} shares</b> · best <b>${td.best_share ? big(td.best_share, 2) : "—"}</b> · uptime ${upH}`;
       } else {
         $("#mineToday").innerHTML = `Today <b>—</b>`;
       }
@@ -2925,6 +2925,29 @@ function mwLegendCount(color, name, n) {
     '<span class="mw-count">' + esc(name) + ' <span class="mw-count-full">' + fmt(n) + '</span><span class="mw-count-short">' + mwCompact(n) + '</span></span></span>';
 }
 
+// Closest-call meter scale. The bar is a log scale of closeness from 1e-9 (left)
+// to 1 (a block, right), so a tick for share difficulty v sits at
+// (log10(v / D) + 9) / 9. The left edge is D × 1e-9, which moves with the
+// network difficulty, so tick positions and labels are computed from D.
+function lotScaleHTML(diff) {
+  const out = { marks: "", labels: "" };
+  if (!isNum(diff) || diff <= 0) return out;
+  const pos = (v) => (Math.log10(v / diff) + 9) / 9 * 100;
+  const left = diff * 1e-9;
+  out.labels += `<span style="left:0">${big(left, left < 1e5 ? 0 : 1)}</span>`;
+  const ticks = [1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14];
+  let lastX = 0;
+  for (const v of ticks) {
+    const x = pos(v);
+    if (x < 8 || x > 90) continue;          // keep clear of the edge labels
+    if (x - lastX < 14) continue;            // keep labels from colliding
+    lastX = x;
+    const xs = x.toFixed(2);
+    out.marks += `<i class="mk" style="left:${xs}%"></i>`;
+    out.labels += `<span style="left:${xs}%;transform:translateX(-50%)">${big(v, 0)}</span>`;
+  }
+  return out;
+}
 /* ---------------- lottery: odds, tickets, best shares, blocks feed, badges ---------------- */
 const SFX = ["", "K", "M", "G", "T", "P", "E", "Z", "Y"];
 function big(v, d = 1) { if (!isNum(v)) return "—"; v = +v; let i = 0; while (Math.abs(v) >= 1000 && i < SFX.length - 1) { v /= 1000; i++; } return (i ? v.toFixed(v < 10 ? d : 0) : fmt(v)) + SFX[i]; }
@@ -2990,10 +3013,11 @@ const LOTTO = {
     const best = MINING.best() || o.best_share || 0;
     const cl = isNum(o.best_share_closeness) ? +o.best_share_closeness : (best > 0 && L.difficulty > 0 ? best / L.difficulty : 0);
     const w = cl > 0 ? Math.max(1.5, Math.min(100, (Math.log10(cl) + 9) / 9 * 100)) : 0;
+    const scale = lotScaleHTML(L.difficulty);
     if ($("#lotMeter")) {
       $("#lotMeter").innerHTML = `<div class="mh"><div><div class="lab">${v3ic("target")}Best share vs. a winning ticket</div><div class="mv"><b>${cl > 0 ? pct(cl) : "—"}</b><span>of a winning ticket</span></div></div><div class="mr"><span>Best share</span><b>${best > 0 ? big(best, 2) : "—"}</b><span>Block needs</span><b>${L.difficulty ? big(L.difficulty, 0) : "—"}</b></div></div>
-        <div class="track"><div class="fl" style="width:${w.toFixed(2)}%"></div><i class="mk" style="left:25%"></i><i class="mk" style="left:50%"></i><i class="mk" style="left:75%"></i><em class="knob" style="left:${w.toFixed(2)}%"></em></div>
-        <div class="scale"><span>1M</span><span>100M</span><span>10G</span><span>1T</span><span>block${L.difficulty ? " · " + big(L.difficulty, 0) : ""}</span></div>`;
+        <div class="track"><div class="fl" style="width:${w.toFixed(2)}%"></div>${scale.marks}<em class="knob" style="left:${w.toFixed(2)}%"></em></div>
+        <div class="scale">${scale.labels}<span style="left:auto;right:0">block${L.difficulty ? " · " + big(L.difficulty, 0) : ""}</span></div>`;
     }
 
     const minerOn = !(S.data && S.data.ok === false) && o.hashrate_hs > 0;
