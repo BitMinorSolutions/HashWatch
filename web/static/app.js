@@ -430,7 +430,7 @@ function shell() {
   const d = v3BP();
   document.body.dataset.d = d;
   root.innerHTML = `<div class="app" id="app" data-d="${d}">${DASH.build()}</div>`;
-  S.data = null; S.hist = []; S.hits = []; S.mining = null; S.round = null; S.can = false; S.ctl.init = false; S.remote = S.state.remote || {}; S.net = null; S.netRev = 0; S.liveTok = (S.liveTok || 0) + 1; S.liveHold = false; S.liveAgain = null; if (typeof MINING !== "undefined") MINING.stop();
+  S.liveFan = null; S.data = null; S.hist = []; S.hits = []; S.mining = null; S.round = null; S.can = false; S.ctl.init = false; S.remote = S.state.remote || {}; S.net = null; S.netRev = 0; S.liveTok = (S.liveTok || 0) + 1; S.liveHold = false; S.liveAgain = null; if (typeof MINING !== "undefined") MINING.stop();
   S.charts.forEach(c => c.destroy()); S.charts = [];
   DASH.wire();
   mountAccount();
@@ -995,6 +995,7 @@ function fanNowText() {
   return parts.length ? "Currently " + parts.join(" · ") : "—";
 }
 function fanUI() {
+  if (window.HWFanControl) { renderFanControl(); return; }
   const box0 = $("#fanCooler"); if (!box0) return;
   const fan = S.liveFan || {};
   if (isView() || !fan.supported) { box0.hidden = true; return; }
@@ -1018,7 +1019,54 @@ async function sendFan(mode, percent) {
     fanUI();
   });
 }
+let HWFan = null;
+let lastLive = null;
+window.addEventListener("hw:live", e => { lastLive = e.detail && e.detail.live; });
+function renderFanControl() {
+  if (!window.HWFanControl) return;
+  if (!HWFan) {
+    HWFan = window.HWFanControl.attach({
+      get() {
+        return {
+          minerId: S.miner ? S.miner.id : null,
+          fan: S.liveFan || null,
+          data: S.data || null,
+          offline: !!S.data && S.data.ok === false,
+          viewOnly: isView(),
+          can: !!S.can,
+          initial: !S.liveFan || !S.data,
+          // S.can is the server's per-miner can_control value.
+        };
+      },
+      confirm: (title, html, label) => confirmDialog(title, html, label),
+      password: () => askMinerPassword(),
+      post: (path, body) => api(path, { method: "POST", body }),
+      saved(fan, result) {
+        S.liveFan = fan;
+        if (result && result.data) {
+          const prev = (S.data && S.data.pools) || [];
+          (result.data.pools || []).forEach((p, i) => {
+            const q = prev[i];
+            if (q && q.relay && !p.relay && q.url === p.url && q.stratum_url === p.stratum_url) p.relay = q.relay;
+          });
+          S.data = result.data;
+        }
+        update(false);
+        if (lastLive) {
+          lastLive = Object.assign({}, lastLive, { fan, data: S.data });
+          window.dispatchEvent(new CustomEvent("hw:live", {
+            detail: { live: lastLive, state: S.state, minerId: S.miner && S.miner.id }
+          }));
+        }
+      },
+      toast: text => toast(text)
+    });
+  }
+  HWFan.render();
+}
+
 function wireFan() {
+  if (window.HWFanControl) return;
   const seg = $("#fanSeg"); if (!seg) return;
   seg.onclick = async (e) => {
     const b = e.target.closest("button"); if (!b || !S.can || !(S.liveFan && S.liveFan.supported)) return;
@@ -1454,7 +1502,7 @@ function wireControlsSheet() {
       return sendFan("cooler", n);
     };
   }
-  const sl = $("#fanPct");
+  const sl = window.HWFanControl ? null : $("#fanPct");
   if (sl) {
     sl.oninput = () => {
       const n = clampFanPct(sl.value);
@@ -1462,8 +1510,8 @@ function wireControlsSheet() {
       const lab = $("#fanPctVal"); if (lab) lab.textContent = n + "%";
     };
   }
-  const fb = $("#fanBack"); if (fb) fb.onclick = async () => { if (!S.can) return; if (!await confirmDialog("Return the fan to automatic speed?", "The miner will choose the fan speed again.", "Back to Auto")) return; return sendFan("auto"); };
-  const fa = $("#fanApply");
+  const fb = window.HWFanControl ? null : $("#fanBack"); if (fb) fb.onclick = async () => { if (!S.can) return; if (!await confirmDialog("Return the fan to automatic speed?", "The miner will choose the fan speed again.", "Back to Auto")) return; return sendFan("auto"); };
+  const fa = window.HWFanControl ? null : $("#fanApply");
   if (fa) {
     fa.onclick = async () => {
       if (!S.can) return;
@@ -1497,7 +1545,7 @@ function updateControlsSheet() {
   const fanPanel = $("#fanPanel");
   if (fanPanel) {
     const fan = S.liveFan || {};
-    fanPanel.hidden = !fan.supported || isView();
+    fanPanel.hidden = window.HWFanControl ? true : (!fan.supported || isView());
     if (!fanPanel.hidden) {
       const mode = fan.mode === "cooler" ? "cooler" : "auto";
       const pct = clampFanPct(fan.percent || 50);
@@ -1716,7 +1764,7 @@ const DASH = {
       const pw = await askMinerPassword(); if (pw == null) return;
       send("/api/control/workmode", { miner: S.miner.id, mode: l, password: pw }, `Work speed set to ${LEVEL[l]}`, null);
     };
-    const fseg = $("#fanSeg");
+    const fseg = window.HWFanControl ? null : $("#fanSeg");
     if (fseg) fseg.onclick = async (e) => {
       const b = e.target.closest("button"); if (!b || !S.can || !(S.liveFan && S.liveFan.supported)) return;
       const mode = b.dataset.m, cur = ((S.liveFan || {}).mode === "cooler") ? "cooler" : "auto";
@@ -1738,6 +1786,7 @@ const DASH = {
     };
     const lamp = $("#ctlLamp"); if (lamp) lamp.onclick = () => { if (!isView()) location.hash = "#/controls"; };
     const bri = $("#ctlBri"); if (bri) bri.onclick = () => { if (!isView()) location.hash = "#/controls"; };
+    renderFanControl();
     MINING.wire();
     DASH.updateTop();
   },
@@ -1920,7 +1969,7 @@ const DASH = {
     if ($("#ctlWsNow")) $("#ctlWsNow").textContent = c.work_name ? "Currently " + wsName : "—";
     $$("#wsSeg button").forEach(b => { b.classList.toggle("on", b.dataset.l === c.work_name); b.disabled = !S.can || isView(); });
 
-    const fanRow = $("#ctlFanRow");
+    const fanRow = window.HWFanControl ? null : $("#ctlFanRow");
     if (fanRow) {
       fanRow.hidden = isView();
       // Fan control not supported by this miner: keep the row, but read-only.
@@ -1983,6 +2032,7 @@ const DASH = {
     if (S.route === "controls") updateControlsSheet();
     if (S.route === "raw") VIEWS.raw.update();
     decorateVO();
+    renderFanControl();
   },
 
   drawCharts: () => {
