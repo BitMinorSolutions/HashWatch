@@ -166,7 +166,7 @@
     return "Pool";
   }
 
-  function restartText() {
+  function previousRestartText() {
     const full = document.querySelector("#vUpS .mw-full");
     const t = (full ? full.textContent : (document.querySelector("#vUpS") || {}).textContent || "").trim();
     const m = t.match(/since\s+(.+)/i);
@@ -177,6 +177,21 @@
       return dt.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
     }
     return "—";
+  }
+
+  // Calculate from the sample time and stabilize one-second polling differences.
+  function restartText() {
+    const d = STATE.live && STATE.live.data;
+    if (!d || d.ok === false) return previousRestartText();
+    const up = d.uptime && +d.uptime.seconds;
+    if (!(up > 0)) return previousRestartText();
+    const at = +d.fetched_at_unix > 0 ? +d.fetched_at_unix : Date.now() / 1000;
+    const boot = at - up;
+    const key = STATE.minerId;
+    if (!STATE.boot || STATE.boot.key !== key || Math.abs(STATE.boot.at - boot) > 90) {
+      STATE.boot = { key, at: boot };
+    }
+    return new Date(STATE.boot.at * 1000).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   }
 
   function uptimeSeconds() {
@@ -502,12 +517,15 @@
     const ths5m = !off && hr.ths_5m != null ? +hr.ths_5m : 0;
 
     const temps = d && d.temps ? d.temps : {};
-    const maxC = !off && temps.max != null ? +temps.max : null;
-    const avgC = !off && temps.avg != null ? +temps.avg : null;
+    // PVT_T0 reports each chip's own sensor and is the only source that can name
+    // the hottest chip. Use it everywhere; firmware TMax/TAvg are the fallback.
     const targetC = temps.target != null && +temps.target > 0 ? +temps.target : 90;
     const boardC = !off && temps.ambient != null ? +temps.ambient : null;
     const outletC = !off && temps.outlet != null ? +temps.outlet : null;
-    const chips = !off && d.chips && Array.isArray(d.chips.temps) ? d.chips.temps.map(Number).filter(isFinite) : [];
+    const chips = !off && d.chips && Array.isArray(d.chips.temps)
+      ? d.chips.temps.filter(v => v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v))).map(Number) : [];
+    const maxC = chips.length ? Math.max(...chips) : (!off && temps.max != null ? +temps.max : null);
+    const avgC = chips.length ? chips.reduce((a, b) => a + b, 0) / chips.length : (!off && temps.avg != null ? +temps.avg : null);
     let hotIdx = 1;
     if (chips.length) {
       let best = -Infinity;
@@ -539,11 +557,27 @@
     const stale = !off && sh.stale != null ? +sh.stale : 0;
     const blocksFound = !off && sh.blocks_found != null ? +sh.blocks_found : 0;
 
+    // Same difficulty-weighted work ratio as the share-health details:
+    // last hour when available, otherwise since the miner restarted.
     const shHealth = stats && stats.share_health ? stats.share_health : null;
-    const credited = shHealth && shHealth.ratio != null && shHealth.ratio > 0
-      ? shHealth.ratio * 100
-      : (shHealth && shHealth.credited_pct != null ? +shHealth.credited_pct : null);
-    const creditedWarn = !!(shHealth && shHealth.warn);
+    let credited = null, creditedWindow = "";
+    if (!off && shHealth) {
+      const positive = v => v != null && Number.isFinite(+v) && +v > 0;
+      if (positive(shHealth.credited_pct)) {
+        credited = +shHealth.credited_pct;
+      } else if (shHealth.available) {
+        const h1 = shHealth.h1, boot = shHealth.since_boot;
+        const recent = h1 && h1.samples > 0 && positive(h1.ratio);
+        const w = recent ? h1 : boot;
+        if (w && positive(w.ratio)) {
+          credited = +w.ratio * 100;
+          creditedWindow = recent
+            ? (h1.complete ? "last hour" : "last " + Math.max(1, Math.round((+h1.span_sec || 0) / 60)) + " min")
+            : "since restart";
+        }
+      }
+    }
+    const creditedWarn = !off && !!(shHealth && (shHealth.warn || shHealth.status === "warn"));
 
     const secs = uptimeSeconds();
     const actualPace = pace && isFinite(pace.actual_per_min)
@@ -565,24 +599,38 @@
 
     const odds = L && L.odds ? L.odds : {};
     const oneInDay = +odds.one_in_per_day || 0;
-    const chanceDay = +odds.chance_per_day || (oneInDay > 0 ? 1 / oneInDay : 0);
-    const chanceYear = +odds.chance_per_year || (chanceDay > 0 ? 1 - Math.pow(1 - chanceDay, 365.25) : 0);
+    const chanceDay = +odds.per_day || (oneInDay > 0 ? 1 / oneInDay : 0);
+    const chanceYear = +odds.per_year || (chanceDay > 0 ? 1 - Math.pow(1 - chanceDay, 365.25) : 0);
     const yearsPerBlock = +odds.years_per_block || 0;
     const blockTarget = +odds.difficulty || +(L && L.difficulty) || 127e12;
     const bestToday = stats && stats.today && stats.today.best_share > 0 ? +stats.today.best_share : 0;
-    const bestFromApi = Math.max(+odds.best_share || 0, !off && sh.best_share != null ? +sh.best_share : 0, bestToday);
+    const recordedBest = stats && Array.isArray(stats.leaderboard) ? stats.leaderboard.map(x => +x.diff || 0) : [];
+    const bestFromApi = Math.max(+odds.best_share || 0, !off && sh.best_share != null ? +sh.best_share : 0, bestToday, ...recordedBest);
     const bestShare = Math.max(STATE.bestShare, bestFromApi);
     const tixToday = stats && stats.tickets_today != null ? +stats.tickets_today : 0;
-    const earnedOneIn = stats && stats.odds_earned_today && stats.odds_earned_today.one_in > 0 ? +stats.odds_earned_today.one_in : 0;
+    let earnedOneIn = stats && stats.odds_earned_today && stats.odds_earned_today.one_in > 0 ? +stats.odds_earned_today.one_in : 0;
+    // Derive the accumulated chance from the same tickets shown beside it.
+    const todayTickets = stats && stats.tickets_today != null ? +stats.tickets_today : 0;
+    if (todayTickets > 0 && blockTarget > 0) {
+      const chance = -Math.expm1(-todayTickets / (blockTarget * 4294967296));
+      if (chance > 0) earnedOneIn = 1 / chance;
+    }
     const reward = L && L.reward ? L.reward : {};
     const prizeUsd = +reward.usd || 0;
-    const subsidyBtc = +reward.subsidy_btc || 3.125;
-    const feesBtc = +reward.fees_btc || 0;
+    const subsidyBtc = +reward.subsidy_sat > 0 ? +reward.subsidy_sat / 1e8 : 3.125;
+    const feesBtc = +reward.fees_sat > 0 ? +reward.fees_sat / 1e8 : 0;
     const btcPrice = +(L && L.price_usd) || +reward.price_usd || 0;
 
     const baseLb = stats && Array.isArray(stats.leaderboard) ? stats.leaderboard : [];
     let ranked = baseLb.slice().sort((a, b) => (+b.diff || 0) - (+a.diff || 0));
-    for (const entry of STATE.addedShares) ranked = insertRankedShare(ranked, entry);
+    for (const entry of STATE.addedShares) {
+      if (ranked.some(it => Math.abs((+it.diff || 0) - (+entry.diff || 0)) < 1)) continue;
+      ranked = insertRankedShare(ranked, entry);
+    }
+    // Closest call and the #1 stub describe the same best share.
+    if (bestShare > 0 && (!ranked.length || bestShare > (+ranked[0].diff || 0))) {
+      ranked.unshift({ diff: bestShare, t: 0, net_diff: blockTarget });
+    }
 
     const cfgMiner = STATE.state && Array.isArray(STATE.state.miners) ? STATE.state.miners.find(m => m.id === STATE.minerId) : null;
     const minerName = (cfgMiner && cfgMiner.name) || (d && d.identity && d.identity.name) || "Miner";
@@ -593,7 +641,7 @@
       maxC, avgC, targetC, boardC, outletC, chips, hotIdx,
       watts, volts, mpo, effJ, ghw, fanRpm, fanPct, fanMode, upHuman,
       pools, aliveCount, activePool, poolLabel, diff, accepted, rejected, stale, blocksFound,
-      credited, creditedWarn, actualPace, expectedPace, paceStatus,
+      credited, creditedWindow, creditedWarn, actualPace, expectedPace, paceStatus,
       lifetimeHashesVal, sharesAllVal, estDays, sinceLabel,
       oneInDay, chanceDay, chanceYear, yearsPerBlock, bestToday, bestShare, blockTarget,
       tixToday, earnedOneIn, prizeUsd, subsidyBtc, feesBtc, btcPrice, leaderboard: ranked,
@@ -621,6 +669,11 @@
       if (el.dataset.lrC == null && isFinite(c)) el.dataset.lrC = String(c);
       if (isFinite(c)) el.textContent = toUnit(c, 0);
     });
+    const chipHead = document.querySelector("#lrChipsBlock .chead span:first-child");
+    if (chipHead) {
+      const label = "Chips (" + unitBare() + ")";
+      if (chipHead.textContent !== label) chipHead.textContent = label;
+    }
     const csum = document.querySelector("#lrChipsBlock .csum");
     if (csum) {
       csum.querySelectorAll("b").forEach(b => {
@@ -700,7 +753,14 @@
   function updateMiningPool(s) {
     const srcMeta = document.querySelector("#secMining > .ch .r");
     const dstMeta = document.getElementById("lrMpMeta");
-    if (srcMeta && dstMeta && dstMeta.innerHTML !== srcMeta.innerHTML) dstMeta.innerHTML = srcMeta.innerHTML;
+    if (srcMeta && dstMeta) {
+      const clone = srcMeta.cloneNode(true);
+      if (s.off) {
+        const lv = clone.querySelector("#mineLive");
+        if (lv) lv.remove();
+      }
+      if (dstMeta.innerHTML !== clone.innerHTML) dstMeta.innerHTML = clone.innerHTML;
+    }
 
     const totalShares = s.accepted + s.stale + s.rejected;
     const acceptPct = totalShares > 0 ? (s.accepted / totalShares) * 100 : 100;
@@ -721,7 +781,11 @@
         ? { txt: "Lagging", cls: " warn" }
         : { txt: "On pace", cls: "" };
     const credCls = creditedLow ? " warn" : "";
-    const credTxt = s.credited != null ? s.credited.toFixed(2) + "%" : (totalShares > 0 ? acceptPct.toFixed(2) + "%" : "—");
+    // Never substitute a raw share-count ratio for difficulty-weighted work.
+    const credTxt = s.credited != null ? s.credited.toFixed(2) + "%" : "—";
+    const credTip = s.credited != null
+      ? "Difficulty the pool credited ÷ work the miner did" + (s.creditedWindow ? " · " + s.creditedWindow : "") + "."
+      : "The miner has not reported enough work data to calculate credited work.";
     const hashesPerShare = fmtCompactDiff(s.diff * 4294967296);
     const paceTip = "Expected = hashrate ÷ (pool difficulty × 2³²), per minute. Pool difficulty " +
       Math.round(s.diff).toLocaleString("en-US") + " (1 share ≈ " + hashesPerShare + " hashes).";
@@ -741,7 +805,7 @@
           '<div class="lr-row-l"><span class="lr-row-k">Shares sent</span><span class="lr-row-s">since restart ' + escHtml(restartText()) + '</span></div>' +
           '<div class="lr-row-v">' + Math.round(s.accepted).toLocaleString("en-US") + '</div>' +
         '</div>' +
-        '<div class="lr-row">' +
+        '<div class="lr-row" tabindex="0" data-lr-tip="' + escHtml(credTip) + '">' +
           '<div class="lr-row-l"><span class="lr-row-k">Pool credited</span><span class="lr-row-s">share of your work the pool accepted</span></div>' +
           '<div class="lr-row-v' + credCls + '">' + escHtml(credTxt) + '</div>' +
         '</div>' +
@@ -1173,7 +1237,7 @@
       body.appendChild(sec2);
 
       const bh = (document.querySelector("#mineStats .lc-ms:first-child b") || {}).textContent || "—";
-      const pd = (document.querySelector("#mineStats .lc-pd b") || {}).textContent || fmtCompactDiff(s.diff);
+      const pd = !s.off && s.diff > 0 ? Math.round(s.diff).toLocaleString("en-US") : "—";
       const sec3 = document.createElement("div");
       sec3.className = "lr-dsec";
       sec3.innerHTML =
@@ -1267,11 +1331,7 @@
     chartFrame = requestAnimationFrame(() => {
       const hc = document.getElementById("heroChart");
       if (!hc || !hc.clientWidth || !hc.clientHeight) return;
-      const svg = hc.querySelector("svg");
-      const vb = svg && svg.viewBox && svg.viewBox.baseVal;
-      if (!vb || Math.abs(vb.width - hc.clientWidth) > 0.5 || Math.abs(vb.height - hc.clientHeight) > 0.5) {
-        if (typeof window.v3HeroChart === "function") window.v3HeroChart(hc);
-      }
+      if (typeof window.hwDrawHeroChart === "function") window.hwDrawHeroChart();
     });
   }
   function compactHeroLayout() {
@@ -1343,6 +1403,10 @@
       STATE.live.lottery = det.lottery;
       applyLayout();
     }
+  });
+
+  window.addEventListener("resize", () => {
+    if (STATE.live) applyLayout();
   });
 
   window.addEventListener("hw:tempunit", () => {

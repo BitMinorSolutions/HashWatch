@@ -1134,3 +1134,25 @@ body.lr-on .app #secHealth .lr-ht-sub {
 @media (min-width: 1280px) and (max-width: 1439.98px) {
   body.lr-on .app #secHealth .lr-chips-block { flex: 1 0 auto; min-height: min-content; }
 }
+
+/* Keep the offline banner's text readable above the dashboard. */
+body.lr-on .app .dash-offline {
+  background: linear-gradient(180deg, rgba(240,99,99,.10), transparent 78%), #14171b;
+}
+
+/* Desktop: offline banner takes its own space instead of covering cards. */
+@media (min-width: 1440px) and (min-height: 820px) {
+  body.lr-on .app .app-banners:has(#dashOffline:not([hidden])) {
+    position: static; transform: none; width: auto; flex: none;
+    margin: 8px 16px 0;
+  }
+  body.lr-on .app #dashOffline:not([hidden]) {
+    padding: 8px 12px; gap: 10px; align-items: center;
+  }
+  body.lr-on .app #dashOffline .off-ic { display: none; }
+  body.lr-on .app #dashOffline .off-body { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+  body.lr-on .app #dashOffline h2 { margin: 0; font-size: var(--lr-md); white-space: nowrap; }
+  body.lr-on .app #dashOffline p {
+    margin: 0; font-size: var(--lr-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+}

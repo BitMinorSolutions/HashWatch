@@ -1843,12 +1843,12 @@ const DASH = {
         const bLo = cmin - 3, bHi = Math.max(cmax + 3, cmin + 9);
         const tgt = tgtOf();
         const barCol = (v) => {
-          if (v > tgt) return "#e5484d";
+          if (v >= tgt) return "#e5484d";
           const f = Math.max(0, Math.min(1, (v - cmin) / Math.max(1, cmax - cmin)));
           const a = [122, 138, 160], b = [224, 160, 84];
           return `rgb(${a.map((x, i) => Math.round(x + (b[i] - x) * f)).join(",")})`;
         };
-        const bars = temps.map((v, i) => `<div class="cb${i === hot ? " hot" : ""}${i === hot && v > tgt ? " over" : ""}"><div class="cbt">${i === hot ? '<i class="hd"></i>' : ""}<b style="height:${(34 + ((v - bLo) / (bHi - bLo)) * 62).toFixed(1)}%;background:${barCol(v)}"></b></div><span class="cv">${Math.round(v)}</span><span class="ci">${i + 1}</span></div>`).join("");
+        const bars = temps.map((v, i) => `<div class="cb${i === hot ? " hot" : ""}${i === hot && v >= tgt ? " over" : ""}"><div class="cbt">${i === hot ? '<i class="hd"></i>' : ""}<b style="height:${(34 + ((v - bLo) / (bHi - bLo)) * 62).toFixed(1)}%;background:${barCol(v)}"></b></div><span class="cv">${Math.round(v)}</span><span class="ci">${i + 1}</span></div>`).join("");
         cw.innerHTML = `<div class="chead"><span>Chips</span><span>hottest · chip ${hot + 1}</span></div><div class="cbars" style="grid-template-columns:repeat(${temps.length},minmax(0,1fr))">${bars}</div><div class="csum"><span>Min <b>${Math.round(cmin)}°</b></span><span>Avg <b>${cavg.toFixed(1)}°</b></span><span>Max <b>${Math.round(cmax)}°</b></span><span>Spread <b>${Math.round(cmax - cmin)}°</b></span></div>`;
       }
     }
@@ -4238,6 +4238,21 @@ window.addEventListener("scroll", () => {
   const box = document.getElementById("lcHealthTip");
   if (box && !box.hidden) lcSyncHealthTip(document.getElementById("lcHealth"));
 }, true);
+window.hwDrawHeroChart = () => {
+  const el = $("#heroChart");
+  if (!el) return;
+  const svg = el.querySelector("svg");
+  if (!svg) { v3HeroChart(el); return; }
+  const vb = svg.viewBox.baseVal;
+  const cut = Date.now() / 1000 - (S.range || 3600);
+  let n = 0;
+  for (const h of S.hist) {
+    if (h.t >= cut && isNum(h.hhero || h.h5m || h.h1m) && ++n >= 2) break;
+  }
+  const hasLines = !!svg.querySelector("path");
+  if (Math.abs(vb.width - el.clientWidth) <= 0.5 && Math.abs(vb.height - el.clientHeight) <= 0.5 && !(n >= 2 && !hasLines)) return;
+  v3HeroChart(el);
+};
 window.addEventListener("resize", lcCloseHealthTip);
 window.addEventListener("hashchange", lcCloseHealthTip);
 

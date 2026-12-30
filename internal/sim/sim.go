@@ -48,7 +48,9 @@ type Miner struct {
 	pending  [3]*poolInfo
 	Reboots  int
 	// Nano3S identifies as an Avalon Nano 3S so HashWatch offers Fan control.
-	Nano3S bool
+	Nano3S    bool
+	realistic bool
+	simDiff   float64 // demo profile: shares expected at the difficulty in force
 	// FanSpd is the last fan-spd value (-1 auto, or a fixed percent). FanSet is whether one was sent.
 	FanSpd int
 	FanSet bool
@@ -85,7 +87,40 @@ func New() *Miner {
 	return m
 }
 
+// UseNano3SDemo sets the standalone simulator to a Nano 3S running at Medium
+// (5 TH/s) on a pool with difficulty 8,192. Call it before listening.
+func (m *Miner) UseNano3SDemo() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.Nano3S = true
+	m.realistic = true
+	m.WorkLevel = 1
+	m.WorkDiff, m.LastShareDiff = 8192, 8192
+	secs := time.Since(m.start).Seconds()
+	m.totalMH, m.lastWork = m.hs()/1e6*secs, time.Now()
+	m.simDiff = m.totalMH * 1e6 / 4294967296.0 / m.WorkDiff
+	m.Best = m.bestOf(secs)
+	m.lastBest = time.Now()
+}
+
+func (m *Miner) lostSharesLocked() (rejected, stale int) {
+	if m.realistic {
+		return int(m.simDiff * 0.0001), int(m.simDiff * 0.0009)
+	}
+	return 233, 2627
+}
+
+func (m *Miner) levels() []float64 {
+	if m.realistic {
+		return []float64{4.0, 5.0, 6.0}
+	}
+	return []float64{3.4, 3.7, 3.95}
+}
+
 func (m *Miner) acceptedLocked() int {
+	if m.realistic {
+		return int(m.simDiff*0.999) + m.extraAccept
+	}
 	el := int(time.Since(m.start).Seconds())
 	return 134043 + el/4 + m.extraAccept
 }
@@ -134,16 +169,21 @@ func (m *Miner) bestOf(secs float64) float64 {
 	return math.Round(-n / math.Log(u))
 }
 
-func (m *Miner) hs() float64 { return []float64{3.4, 3.7, 3.95}[m.WorkLevel] * m.HashFactor * 1e12 }
+func (m *Miner) hs() float64 { return m.levels()[m.WorkLevel] * m.HashFactor * 1e12 }
 
 func (m *Miner) advance() {
 	now := time.Now()
 	if m.booting && !now.Before(m.downTill) {
 		m.booting = false
 		m.start, m.totalMH, m.lastWork = m.downTill, 0, m.downTill
+		m.simDiff = 0
 	}
 	if !m.booting && now.After(m.lastWork) {
-		m.totalMH += m.hs() / 1e6 * now.Sub(m.lastWork).Seconds()
+		mh := m.hs() / 1e6 * now.Sub(m.lastWork).Seconds()
+		m.totalMH += mh
+		if m.realistic {
+			m.simDiff += mh * 1e6 / 4294967296.0 / cmp.Or(m.WorkDiff, 8192)
+		}
 	}
 	m.lastWork = now
 	if !m.pinBest {
@@ -214,12 +254,15 @@ func (m *Miner) reply(cmd, param string) string {
 	j := rand.Float64()*0.4 - 0.2
 	m.advance()
 	el := int(time.Since(m.start).Seconds())
-	base := []float64{3.4, 3.7, 3.95}[m.WorkLevel] * m.HashFactor
+	base := m.levels()[m.WorkLevel] * m.HashFactor
 	heat := m.ExtraHeat
 	if time.Now().Before(m.spikeEnd) {
 		heat += m.spikeC
 	}
 	alive0, rej0 := "Alive", 0.1638
+	if m.realistic {
+		rej0 = 0.0100
+	}
 	if m.PoolDown {
 		alive0 = "Dead"
 	} else if m.Rejecting && m.Active == 0 {
@@ -232,6 +275,10 @@ func (m *Miner) reply(cmd, param string) string {
 		return "false"
 	}
 	watts := []int{85, 105, 126}[m.WorkLevel]
+	if m.realistic {
+		watts = []int{75, 93, 125}[m.WorkLevel]
+	}
+	rejected, stale := m.lostSharesLocked()
 	switch cmd {
 	case "version":
 		if m.Nano3S {
@@ -239,10 +286,24 @@ func (m *Miner) reply(cmd, param string) string {
 		}
 		return status("S", 22, "CGMiner versions") + `,"VERSION":[{"CGMiner":"4.11.1","API":"3.7","PROD":"Avalonnano","MODEL":"nano3","HWTYPE":"PMMv1_X1","SWTYPE":"MM318_X2","LVERSION":"25103101_0736b2e","MAC":"e0e1a9000000"}],"id":1}`
 	case "summary":
-		return status("S", 11, "Summary") + fmt.Sprintf(`,"SUMMARY":[{"Elapsed":%d,"MHS av":3221871.73,"MHS 5s":%.2f,"MHS 1m":%.2f,"MHS 5m":%.2f,"MHS 15m":%.2f,"Found Blocks":%d,"Getworks":18886,"Accepted":%d,"Rejected":233,"Hardware Errors":385,"Utility":14.63,"Stale":2627,"Get Failures":32,"Remote Failures":24,"Network Blocks":770,"Best Share":%.0f,"Total MH":%.4f,"Difficulty Accepted":%.8f,"Device Hardware%%":0.0001,"Pool Rejected%%":0.1638,"Pool Stale%%":0.5190}],"id":1}`,
-			el, (base+j*2)*1e6, (base+j)*1e6, (base+j/3)*1e6, base*1e6, m.Blocks, m.acceptedLocked(), m.Best, m.totalMH, m.totalMH*1e6/4294967296)
+		avgMHS := 3221871.73
+		work := m.totalMH * 1e6 / 4294967296
+		rejPct, stalePct := 0.1638, 0.5190
+		if m.realistic {
+			work *= 0.999
+			rejPct, stalePct = 0.0100, 0.0900
+			if time.Since(m.start).Seconds() > 0 {
+				avgMHS = m.totalMH / time.Since(m.start).Seconds()
+			}
+		}
+		return status("S", 11, "Summary") + fmt.Sprintf(`,"SUMMARY":[{"Elapsed":%d,"MHS av":%.2f,"MHS 5s":%.2f,"MHS 1m":%.2f,"MHS 5m":%.2f,"MHS 15m":%.2f,"Found Blocks":%d,"Getworks":18886,"Accepted":%d,"Rejected":%d,"Hardware Errors":385,"Utility":14.63,"Stale":%d,"Get Failures":32,"Remote Failures":24,"Network Blocks":770,"Best Share":%.0f,"Total MH":%.4f,"Difficulty Accepted":%.8f,"Device Hardware%%":0.0001,"Pool Rejected%%":%.4f,"Pool Stale%%":%.4f}],"id":1}`,
+			el, avgMHS, (base+j*2)*1e6, (base+j)*1e6, (base+j/3)*1e6, base*1e6, m.Blocks, m.acceptedLocked(), rejected, stale, m.Best, m.totalMH, work, rejPct, stalePct)
 	case "pools":
 		wd, ld, bh := m.WorkDiff, m.LastShareDiff, m.BlockHeight
+		stalePct := 0.5190
+		if m.realistic {
+			stalePct = 0.0900
+		}
 		if wd <= 0 {
 			wd = 3997
 		}
@@ -252,8 +313,8 @@ func (m *Miner) reply(cmd, param string) string {
 		if bh <= 0 {
 			bh = 975731
 		}
-		return status("S", 7, "3 Pool(s)") + fmt.Sprintf(`,"POOLS":[{"POOL":0,"URL":"%s","Status":"%s","Priority":0,"Quota":1,"User":"%s","Accepted":%d,"Rejected":233,"Stale":2627,"Last Share Time":%d,"Stratum Active":%s,"Stratum URL":"%s","Best Share":%.0f,"Pool Rejected%%":%.4f,"Pool Stale%%":0.5190,"Work Difficulty":%.1f,"Last Share Difficulty":%.4f,"Current Block Height":%d,"Get Failures":32,"Remote Failures":24},{"POOL":1,"URL":"%s","Status":"Alive","Priority":1,"Quota":1,"User":"%s","Stratum Active":%s,"Accepted":0,"Work Difficulty":1024.0},{"POOL":2,"URL":"%s","Status":"Alive","Priority":2,"Quota":1,"User":"%s","Stratum Active":%s,"Accepted":0}],"id":1}`,
-			m.Pools[0].URL, alive0, m.Pools[0].User, m.acceptedLocked(), m.lastShareUnixLocked(), act(0), poolHost(m.Pools[0].URL), m.Best, rej0, wd, ld, bh, m.Pools[1].URL, m.Pools[1].User, act(1), m.Pools[2].URL, m.Pools[2].User, act(2))
+		return status("S", 7, "3 Pool(s)") + fmt.Sprintf(`,"POOLS":[{"POOL":0,"URL":"%s","Status":"%s","Priority":0,"Quota":1,"User":"%s","Accepted":%d,"Rejected":%d,"Stale":%d,"Last Share Time":%d,"Stratum Active":%s,"Stratum URL":"%s","Best Share":%.0f,"Pool Rejected%%":%.4f,"Pool Stale%%":%.4f,"Work Difficulty":%.1f,"Last Share Difficulty":%.4f,"Current Block Height":%d,"Get Failures":32,"Remote Failures":24},{"POOL":1,"URL":"%s","Status":"Alive","Priority":1,"Quota":1,"User":"%s","Stratum Active":%s,"Accepted":0,"Work Difficulty":1024.0},{"POOL":2,"URL":"%s","Status":"Alive","Priority":2,"Quota":1,"User":"%s","Stratum Active":%s,"Accepted":0}],"id":1}`,
+			m.Pools[0].URL, alive0, m.Pools[0].User, m.acceptedLocked(), rejected, stale, m.lastShareUnixLocked(), act(0), poolHost(m.Pools[0].URL), m.Best, rej0, stalePct, wd, ld, bh, m.Pools[1].URL, m.Pools[1].User, act(1), m.Pools[2].URL, m.Pools[2].User, act(2))
 	case "devs":
 		return status("S", 9, "1 ASC(s)") + `,"DEVS":[{"ASC":0,"Name":"AVANANO","ID":0,"Enabled":"Y","Status":"Alive"}],"id":1}`
 	case "estats", "stats":
@@ -271,8 +332,44 @@ func (m *Miner) reply(cmd, param string) string {
 			fanR = m.FanSpd
 			fan1 = 16 * m.FanSpd
 		}
-		mm := fmt.Sprintf(`Ver[%s] HVer[%s] HashStatus[1] NETFAIL[%d] Elapsed[%d] HW[385] DH[1.827%%] Temp[41] OTemp[36] TMax[%d] TAvg[%d] TarT[%d] Fan1[%d] FanR[%d%%] PS[%s] GHSspd[%.2f] GHSmm[4241.60] GHSavg[3227.08] WU[45081.76] Led[%d]%s TA[10] Core[%s] PING[138] SoftOFF[0] ECHU[0] ECMM[0] PVT_T0[88  91  91  89  88  88  92  91  91  87] PVT_V0[318 309 313 316 316 316 315 309 314 314] MW0[13874 13534 14249 13947 14149 13732 13750 13753 13782 13715] CRC[0] WORKLEVEL[%d] MPO[125]`,
-			ver, hw, time.Now().Unix()-86400*4, el, 84+3*m.WorkLevel+heat, 82+3*m.WorkLevel+heat, cmp.Or(m.Target, 90), fan1, fanR, ps, base*1000+j*100, m.LED[0], led, core, m.WorkLevel)
+		tMax, tAvg := 84+3*m.WorkLevel+heat, 82+3*m.WorkLevel+heat
+		chipTemps := "88  91  91  89  88  88  92  91  91  87"
+		chipVolts := "318 309 313 316 316 316 315 309 314 314"
+		chipWork := "13874 13534 14249 13947 14149 13732 13750 13753 13782 13715"
+		mpo, mmRate, avgRate := 125, "4241.60", "3227.08"
+		if m.Nano3S {
+			// Every Nano 3S temperature comes from the same per-chip readings.
+			vals := []int{64, 65, 65, 66, 64, 65, 67, 66, 65, 64, 65, 66}
+			parts := make([]string, len(vals))
+			sum := 0
+			for i, v := range vals {
+				v += heat
+				parts[i] = strconv.Itoa(v)
+				sum += v
+				if i == 0 || v > tMax {
+					tMax = v
+				}
+			}
+			tAvg = int(math.Round(float64(sum) / float64(len(vals))))
+			chipTemps = strings.Join(parts, " ")
+			chipVolts += " 315 314"
+			chipWork += " 13760 13780"
+		}
+		if m.realistic {
+			mpo = []int{80, 95, 130}[m.WorkLevel]
+			mmRate = fmt.Sprintf("%.2f", base*1000)
+			avgRate = mmRate
+			if secs := time.Since(m.start).Seconds(); secs > 0 {
+				avgRate = fmt.Sprintf("%.2f", m.totalMH/secs/1000)
+			}
+		}
+		chipCount, lastDrop := 10, time.Now().Unix()-86400*4
+		if m.Nano3S {
+			chipCount = 12
+			lastDrop = m.start.Unix()
+		}
+		mm := fmt.Sprintf(`Ver[%s] HVer[%s] HashStatus[1] NETFAIL[%d] Elapsed[%d] HW[385] DH[1.827%%] Temp[41] OTemp[36] TMax[%d] TAvg[%d] TarT[%d] Fan1[%d] FanR[%d%%] PS[%s] GHSspd[%.2f] GHSmm[%s] GHSavg[%s] WU[45081.76] Led[%d]%s TA[%d] Core[%s] PING[138] SoftOFF[0] ECHU[0] ECMM[0] PVT_T0[%s] PVT_V0[%s] MW0[%s] CRC[0] WORKLEVEL[%d] MPO[%d]`,
+			ver, hw, lastDrop, el, tMax, tAvg, cmp.Or(m.Target, 90), fan1, fanR, ps, base*1000+j*100, mmRate, avgRate, m.LED[0], led, chipCount, core, chipTemps, chipVolts, chipWork, m.WorkLevel, mpo)
 		return status("S", 70, "CGMiner stats") + `,"STATS":[{"STATS":0,"ID":"AVANANO0","Elapsed":` + strconv.Itoa(el) + `,"MM ID0":"` + mm + `"}],"id":1}`
 	case "ascset":
 		p := strings.Split(param, ",")
@@ -371,6 +468,9 @@ func (m *Miner) SetElapsed(sec int) {
 	defer m.mu.Unlock()
 	m.start = time.Now().Add(-time.Duration(sec) * time.Second)
 	m.totalMH, m.lastWork = m.hs()/1e6*float64(sec), time.Now()
+	if m.realistic {
+		m.simDiff = m.totalMH * 1e6 / 4294967296.0 / cmp.Or(m.WorkDiff, 8192)
+	}
 }
 
 // Restart simulates the miner restarting: it stops answering and hashing for
