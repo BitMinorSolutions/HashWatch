@@ -17,6 +17,9 @@ func main() {
 	m := sim.New()
 	m.ReportLED = *led
 	m.Nano3S = *nano3s
+	if m.Nano3S {
+		m.UseNano3SDemo()
+	}
 	if _, err := m.Listen(*addr); err != nil {
 		log.Fatal(err)
 	}

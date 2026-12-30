@@ -428,6 +428,7 @@ func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 	}
 	wifi, gentle, advanced := s.Cfg.Prefs()
 	out["allow_wifi"], out["gentle"], out["advanced_controls"] = wifi, gentle, advanced
+	out["temp_unit"] = s.Cfg.TempUnitPref()
 	out["wifi_no_password"] = wifi && s.Cfg.PasswordHash == ""
 	// Another device with no password set yet: setup asks for one first,
 	// because writes from other devices are refused until it exists.
@@ -515,6 +516,7 @@ func (s *Server) live(w http.ResponseWriter, r *http.Request) {
 		out["remote"] = s.remoteBrief()
 	}
 	out["fan"] = s.fanView(id, v.Latest)
+	out["pace"] = computeSharePaceFromSnap(v.Latest)
 	out["fleet"] = s.fleetSummary()
 	mineSince := since
 	if mineSince > 0 {
