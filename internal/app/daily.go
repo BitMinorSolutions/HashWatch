@@ -153,6 +153,8 @@ func dailyBody(name string, w dailyWindow, odds lottery.Odds) (title, body strin
 	}
 	if w.BestShare > 0 {
 		parts = append(parts, "best share "+siDiff(w.BestShare))
+	} else if len(parts) > 0 || odds.OneInPerDay > 0 {
+		parts = append(parts, "No new record in the last 24 hours")
 	}
 	if odds.OneInPerDay > 0 && odds.YearsPerBlock > 0 {
 		parts = append(parts, fmt.Sprintf("1 in %s today, about %s to a block", siCount(odds.OneInPerDay), fmtHorizon(odds.YearsPerBlock)))

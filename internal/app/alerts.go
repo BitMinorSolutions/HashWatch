@@ -110,7 +110,7 @@ func (a *Alerts) Since(id int64, limit int) ([]Alert, int64) {
 	var out []Alert
 	for _, it := range a.items {
 		if it.ID > id {
-			out = append(out, it)
+			out = append(out, displayAlert(it))
 		}
 	}
 	if limit > 0 && len(out) > limit {
