@@ -586,9 +586,14 @@
     const expectedPace = pace && isFinite(pace.expected_per_min)
       ? +pace.expected_per_min
       : (thsHero > 0 && diff > 0 ? (thsHero * 1e12) / (diff * 4294967296) * 60 : 0);
+    const paceWindowSec = pace && Number.isFinite(+pace.window_sec) ? Math.max(0, +pace.window_sec) : 0;
     const paceStatus = pace && pace.status
-      ? pace.status
-      : (off || thsHero <= 0 ? "offline" : (expectedPace > 0 && secs >= 300 && actualPace < expectedPace * 0.85 ? "lagging" : "on_pace"));
+      ? (pace.status === "lagging" && pace.window_sec != null && paceWindowSec < 900 ? "on_pace" : pace.status)
+      : (off || thsHero <= 0 ? "offline" : "on_pace");
+    const lossWindow = shHealth && shHealth.available ? shHealth.h1 : null;
+    const lostShares = lossWindow ? (+lossWindow.rejected_diff || 0) + (+lossWindow.stale_diff || 0) : 0;
+    const submittedShares = lossWindow ? (+lossWindow.credited_diff || 0) + lostShares : 0;
+    const lossPct = submittedShares > 0 ? lostShares / submittedShares * 100 : null;
 
     const lifetimeHashesVal = stats
       ? (+stats.lifetime_hashes || (+stats.tickets_all || 0) + (+stats.estimated_hashes || 0))
@@ -643,7 +648,7 @@
       maxC, avgC, targetC, boardC, outletC, chips, hotIdx,
       watts, volts, mpo, effJ, ghw, fanRpm, fanPct, fanMode, upHuman,
       pools, aliveCount, activePool, poolLabel, diff, accepted, rejected, stale, blocksFound,
-      credited, creditedSinceRestart, creditedWarn, actualPace, expectedPace, paceStatus,
+      credited, creditedSinceRestart, creditedWarn, actualPace, expectedPace, paceStatus, paceWindowSec, lossPct,
       lifetimeHashesVal, sharesAllVal, estDays, sinceLabel,
       oneInDay, chanceDay, chanceYear, yearsPerBlock, bestToday, bestShare, blockTarget,
       tixToday, earnedOneIn, prizeUsd, subsidyBtc, feesBtc, btcPrice, leaderboard: ranked,
@@ -1126,17 +1131,18 @@ function fromLch(v){
       if (dstMeta.innerHTML !== clone.innerHTML) dstMeta.innerHTML = clone.innerHTML;
     }
 
-    const totalShares = s.accepted + s.stale + s.rejected;
-    const acceptPct = totalShares > 0 ? (s.accepted / totalShares) * 100 : 100;
     const creditedLow = s.creditedWarn;
     const paceLagging = s.paceStatus === "lagging";
 
     if (s.off || s.aliveCount === 0) {
       setVerdict("lrMpVerdict", "bad", "Not connected to a pool");
-    } else if (creditedLow || paceLagging || acceptPct < 80) {
-      setVerdict("lrMpVerdict", "warn", "Pool is crediting less than expected");
+    } else if (creditedLow) {
+      setVerdict("lrMpVerdict", "warn", "Pool is crediting less than expected" +
+        (s.lossPct > 0 ? " · " + s.lossPct.toFixed(1) + "% rejected or stale over the last hour" : " · rejected or stale shares"));
+    } else if (paceLagging) {
+      setVerdict("lrMpVerdict", "warn", "Share pace is lagging · less than 85% of expected over the last hour");
     } else {
-      setVerdict("lrMpVerdict", "ok", "Mining normally · the pool is crediting all your work");
+      setVerdict("lrMpVerdict", "ok", "Mining normally · no sustained rejected or stale shares");
     }
 
     const paceState = s.paceStatus === "offline" || s.aliveCount === 0
@@ -1148,13 +1154,22 @@ function fromLch(v){
     // Never substitute a raw share-count ratio for difficulty-weighted work.
     const credTxt = s.credited != null ? s.credited.toFixed(2) + "%" : "—";
     const credRule = " The first 15 minutes after HashWatch or the miner restarts are left out. " +
-      "A warning needs a full hour below 98%, with both halves of that hour below 98%.";
+      "A warning needs rejected and stale shares above 2% of submitted work for a full hour, with both halves of that hour above 2%.";
     const credTip = (s.credited != null
-      ? "Difficulty the pool credited ÷ work the miner did over the last hour."
-      : "Not enough data yet to calculate the work credited over the last hour.") + credRule;
+      ? "Last hour: credited ÷ the work the miner reports."
+      : "Not enough data yet to calculate credited ÷ the work the miner reports over the last hour.") + credRule;
     const credSub = (s.creditedSinceRestart != null ? s.creditedSinceRestart.toFixed(2) + "%" : "—") + " since restart";
+    const credNote = s.credited != null && s.credited > 0 && s.credited < 98
+      ? "Miner reports about " + Math.round((100 / s.credited - 1) * 100) + "% more than its shares prove (firmware estimate)"
+      : "";
     const hashesPerShare = fmtCompactDiff(s.diff * 4294967296);
-    const paceTip = "Expected = hashrate ÷ (pool difficulty × 2³²), per minute. Pool difficulty " +
+    const paceRecent = s.paceWindowSec >= 900;
+    const paceTip = (paceRecent
+      ? "Last hour (" + Math.round(s.paceWindowSec / 60) + " min measured): accepted shares ÷ minutes, excluding counter and miner resets. " +
+        "Expected = average hashrate over the same samples ÷ (pool difficulty × 2³²), per minute. Lagging is below 85% of expected. "
+      : "Less than 15 minutes of history: showing accepted shares since the miner started ÷ its uptime. " +
+        "Expected = current hashrate ÷ (pool difficulty × 2³²), per minute. Lagging is not flagged until 15 minutes of history are available. ") +
+      "Pool difficulty " +
       Math.round(s.diff).toLocaleString("en-US") + " (1 share ≈ " + hashesPerShare + " hashes).";
 
     const est = s.estDays > 0;
@@ -1175,12 +1190,13 @@ function fromLch(v){
           '<div class="lr-row-l"><span class="lr-row-k">Shares sent</span><span class="lr-row-s">since restart ' + escHtml(restartText()) + '</span></div>' +
           '<div class="lr-row-v">' + Math.round(s.accepted).toLocaleString("en-US") + '</div>' +
         '</div>' +
-        '<div class="lr-row" tabindex="0" data-lr-tip="' + escHtml(credTip) + '">' +
+        '<div class="lr-row" tabindex="0" data-lr-tip="' + escHtml(credTip) + '"' + (credNote ? ' style="flex-wrap:wrap;row-gap:2px"' : '') + '>' +
           '<div class="lr-row-l"><span class="lr-row-k">Pool credited · last hour</span><span class="lr-row-s">' + escHtml(credSub) + '</span></div>' +
           '<div class="lr-row-v' + credCls + '">' + escHtml(credTxt) + '</div>' +
+          (credNote ? '<div class="lr-row-s" style="flex-basis:100%">' + escHtml(credNote) + '</div>' : '') +
         '</div>' +
         '<div class="lr-row" tabindex="0" data-lr-tip="' + escHtml(paceTip) + '">' +
-          '<div class="lr-row-l"><span class="lr-row-k">On pace</span><span class="lr-row-s">' + s.actualPace.toFixed(1) + ' shares/min · expected ' + s.expectedPace.toFixed(1) + '</span></div>' +
+          '<div class="lr-row-l"><span class="lr-row-k">On pace</span><span class="lr-row-s">' + (paceRecent ? 'last hour' : 'since restart') + ' · ' + s.actualPace.toFixed(1) + ' shares/min · expected ' + s.expectedPace.toFixed(1) + '</span></div>' +
           '<div class="lr-row-v' + paceState.cls + '">' + paceState.txt + '</div>' +
         '</div>' +
         '<div class="lr-row" tabindex="0" data-lr-tip="' + escHtml(lifeTip) + '">' +

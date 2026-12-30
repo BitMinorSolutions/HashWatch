@@ -106,13 +106,14 @@ func (ms *MinerStats) seedSharesAll(now time.Time) {
 	ms.SharesAllSeeded = true
 }
 
-// SharePace compares actual accepted shares/min since restart against the
-// expected rate from live hashrate and pool work difficulty.
+// SharePace compares actual accepted shares/min against the expected rate
+// from hashrate and pool work difficulty. The live API uses the last hour.
 type SharePace struct {
 	ActualPerMin   float64 `json:"actual_per_min"`
 	ExpectedPerMin float64 `json:"expected_per_min"`
 	PoolDifficulty float64 `json:"pool_difficulty"`
-	Status         string  `json:"status"` // "on_pace" | "lagging" | "offline"
+	Status         string  `json:"status"`     // "on_pace" | "lagging" | "offline"
+	WindowSec      int64   `json:"window_sec"` // measured last-hour time; 0 when using since-boot data
 }
 
 // ComputeSharePace computes actual and expected share submission rates (per minute).

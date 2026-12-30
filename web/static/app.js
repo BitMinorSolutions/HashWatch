@@ -3065,8 +3065,8 @@ function lcShareHealth() {
   if (isNum(h.credited_pct)) return h.credited_pct > 0 ? h : null;
   // Backend: { available, h1{ratio, samples, span_sec}, since_boot{ratio}, h24, status: ok|warn|unknown }
   if (!h.available) return null;
-  const w = h.h1 && h.h1.samples > 0 && isNum(h.h1.ratio) && h.h1.ratio > 0 ? h.h1 : h.since_boot;
-  if (!w || !isNum(w.ratio) || w.ratio <= 0) return null;
+  const w = h.h1 && h.h1.samples > 0 && isNum(h.h1.ratio) && (h.h1.ratio > 0 || h.status === "warn") ? h.h1 : h.since_boot;
+  if (!w || !isNum(w.ratio) || (w.ratio <= 0 && !(h.status === "warn" && w.ratio === 0))) return null;
   return { credited_pct: w.ratio * 100, window_sec: Math.round(w.span_sec || 0), warn: h.status === "warn", status: h.status,
     source: w === h.h1 ? "h1" : "since_boot", h1: h.h1 || null };
 }
@@ -3142,27 +3142,33 @@ function lcHealthLine(off) {
     if (h.warn) {
       cls = "warn";
       const dur = lcDown(h.source === "h1" && win.complete ? 3600 : (h.window_sec || 3600));
-      txt = 'Pool credited <b>' + p + '</b> of submitted work · below 98% for ' + dur;
-      tip = "Below 98% for at least " + dur + ". Check the pool connection, the relay and stale shares.";
+      txt = 'Pool credited <b>' + p + '</b> of the work the miner reports · rejected or stale shares above 2% for ' + dur;
+      tip = "Rejected and stale shares were above 2% of submitted work over the last hour. Check the pool connection and the relay.";
     } else {
       cls = "ok";
-      txt = 'Pool credited <b>' + p + '</b> of submitted work';
+      txt = 'Pool credited <b>' + p + '</b> of the work the miner reports';
       if (h.source === "since_boot") {
-        tip = "Work the pool credited compared with the work your miner submitted, since the miner started.";
+        tip = "Credited ÷ the work the miner reports, since the miner started.";
         if (win.text) tip += " Rolling window: " + win.text + ".";
-        tip += " Normal is 98–102%.";
         if (!win.complete) tip += " Warnings wait for a full hour of data.";
       } else if (win.complete) {
-        tip = "Work the pool credited vs. work your miner submitted over the last hour. Normal is 98–102%.";
+        tip = "Last hour: credited ÷ the work the miner reports.";
       } else {
         const w = h.source ? h.h1 : { span_sec: h.window_sec };
         const span = w && isNum(w.span_sec) ? Math.max(0, +w.span_sec) : 0;
         const minutes = Math.floor(span / 60);
         const fullAt = w && isNum(w.full_at) && +w.full_at > 0 ? +w.full_at * 1000 : Date.now() + Math.max(0, 3600 - span) * 1000;
         const time = new Date(fullAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true }).replace(/[\u00a0\u202f]/g, " ");
-        tip = "Work the pool credited vs. work your miner submitted. Showing the last " + minutes + " min; a full 1-hour window is ready at " + time + ". Normal is 98–102%. Warnings wait for a full hour of data.";
+        tip = "Credited ÷ the work the miner reports. Showing the last " + minutes + " min; a full 1-hour window is ready at " + time + ". Warnings wait for a full hour of data.";
       }
     }
+    const hw = h.h1;
+    if (h.source && hw && hw.samples > 0 && isNum(hw.ratio) && hw.ratio > 0 && hw.ratio < 0.98) {
+      const note = "Miner reports about " + Math.round((1 / hw.ratio - 1) * 100) + "% more than its shares prove (firmware estimate)";
+      txt += '<br>' + esc(note);
+      tip += " " + note + ".";
+    }
+    tip += " A warning needs rejected and stale shares above 2% of submitted work for a full hour, with both halves above 2%.";
   }
   line.className = "lc-health " + cls;
   line.innerHTML = '<i></i><span>' + txt + '</span>';
