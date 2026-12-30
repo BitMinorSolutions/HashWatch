@@ -90,11 +90,50 @@ assert.deepEqual(s.chips,[65,66]);
 s = load([65],null,{available:true,status:'ok',h1:{ratio:.995,samples:3},since_boot:{ratio:.99}});
 assert.ok(Math.abs(s.credited-99.5)<1e-9);
 s = load([65],null,{available:true,status:'ok',h1:{ratio:0,samples:0},since_boot:{ratio:.999}});
-assert.ok(Math.abs(s.credited-99.9)<1e-9);
+assert.equal(s.credited,null);
+assert.ok(Math.abs(s.creditedSinceRestart-99.9)<1e-9);
 elements.lrMpRows = {innerHTML:''};
 updateMiningPool(s);
-assert.ok(elements.lrMpRows.innerHTML.includes('99.90%'));
+assert.ok(elements.lrMpRows.innerHTML.includes('Pool credited · last hour'));
+assert.ok(elements.lrMpRows.innerHTML.includes('99.90% since restart'));
 assert.equal(verdicts.lrMpVerdict.level,'ok');
+
+s = load([65],null,{available:true,status:'ok',h1:{ratio:.9488,samples:90,expected_diff:10000},since_boot:{ratio:.9968}});
+updateMiningPool(s);
+assert.equal(verdicts.lrMpVerdict.level,'ok');
+assert.ok(elements.lrMpRows.innerHTML.includes('94.88%'));
+assert.ok(elements.lrMpRows.innerHTML.includes('99.68% since restart'));
+
+s = load([65],null,{available:true,status:'ok',warming_up:true,h1:{ratio:0,samples:0,expected_diff:0},since_boot:{ratio:.9968}});
+updateMiningPool(s);
+assert.equal(s.credited,null);
+assert.equal(verdicts.lrMpVerdict.level,'ok');
+
+s = load([65],null,{available:true,status:'warn',h1:{ratio:0,samples:120,expected_diff:10000},since_boot:{ratio:.9}});
+updateMiningPool(s);
+assert.equal(s.credited,0);
+assert.equal(verdicts.lrMpVerdict.level,'warn');
+
+load([65],null,null);
+const lifeTotal = 7527620647779572000 + 8320518955735388000;
+STATE.live.lottery.stats = {tickets_all:7527620647779572000,estimated_hashes:8320518955735388000,
+  lifetime_hashes:lifeTotal,raw_shares_all:759314,shares_all:759314,estimated_days:19,lifetime_estimated:true};
+s = readLiveSnapshot();
+assert.equal(s.lifetimeHashesVal,lifeTotal);
+assert.equal(s.sharesAllVal,lifeTotal/(8192*4294967296));
+updateMiningPool(s);
+assert.ok(elements.lrMpRows.innerHTML.includes("shares (at today's share size)"));
+assert.ok(elements.lrMpRows.innerHTML.includes("This miner's lifetime"));
+assert.ok(elements.lrMpRows.innerHTML.includes("This miner's lifetime shares = "));
+assert.ok(elements.lrMpRows.innerHTML.includes("this miner's lifetime hashes ("));
+assert.ok(elements.lrMpRows.innerHTML.includes("This converts this miner's lifetime work"));
+assert.ok(elements.lrMpRows.innerHTML.includes('19 days estimated'));
+assert.ok(elements.lrMpRows.innerHTML.includes('8,192'));
+assert.ok(elements.lrMpRows.innerHTML.includes('Dec 4–14 and Dec 19–26'));
+assert.ok(!elements.lrMpRows.innerHTML.includes('759314'));
+delete STATE.live.lottery.stats.lifetime_hashes;
+s = readLiveSnapshot();
+assert.equal(s.sharesAllVal,lifeTotal/(8192*4294967296));
 
 s = load([65],null,{available:true,status:'warn',h1:{ratio:.95,samples:3}});
 updateMiningPool(s);

@@ -123,6 +123,12 @@ type MinerStats struct {
 	OutageHaveMH bool           `json:"outage_have_mh,omitempty"`
 	LastRateHs   float64        `json:"last_rate_hs,omitempty"`
 
+	// Restart warm-up for the hourly pool-credit check.
+	HealthWarmUntil     int64 `json:"health_warm_until,omitempty"`
+	HealthWarmPending   bool  `json:"health_warm_pending,omitempty"`
+	healthLoadedRestart bool
+	SkipAcceptedCatchup bool `json:"skip_accepted_catchup,omitempty"`
+
 	LastCounterAt int64              `json:"last_counter_at,omitempty"`
 	PendingSeen   map[string]float64 `json:"pending_seen,omitempty"`
 }
@@ -146,6 +152,8 @@ func (s *Stats) get(id string) *MinerStats {
 		ms = &MinerStats{Badges: map[string]int64{}}
 		if b, err := os.ReadFile(s.file(id)); err == nil {
 			_ = json.Unmarshal(b, ms)
+			// A new HashWatch process loaded previously monitored data.
+			ms.healthLoadedRestart = ms.HaveGood || len(ms.Health) > 0
 		}
 		if ms.Badges == nil {
 			ms.Badges = map[string]int64{}
@@ -317,6 +325,15 @@ func (s *Stats) observeLocked(ms *MinerStats, id, name string, snap *model.Snaps
 	ms.countOnline(snap, now, prior, restarted)
 	// Tickets: deltas of the miner's own Total MH counter (see lottery_cleanup.go).
 	s.countWork(ms, snap, now, goodGap, restarted, net.Difficulty)
+	// countWork may insert daily records for an unmonitored day.
+	d = ms.day(date)
+	if ms.healthLoadedRestart || restarted {
+		ms.HealthWarmUntil = now.Unix() + healthRestartWarmup
+		ms.HealthWarmPending = true
+		ms.healthLoadedRestart = false
+	} else if firstGood && snap.Uptime.Seconds > 0 && snap.Uptime.Seconds < healthRestartWarmup {
+		ms.HealthWarmUntil = now.Unix() + healthRestartWarmup - snap.Uptime.Seconds
+	}
 	ms.sampleHealth(snap, now, restarted)
 	// A miner restart resets its session best share.
 	if restarted {
@@ -326,9 +343,16 @@ func (s *Stats) observeLocked(ms *MinerStats, id, name string, snap *model.Snaps
 		ms.LastUptime = up
 	}
 	bootToday := snap.Uptime.Seconds > 0 && snap.Uptime.Seconds <= int64(now.Sub(localMidnight(now)).Seconds())+int64(uptimeSlack)
+	// Match countWork: a counter delta across a monitoring gap longer than
+	// 48 hours is not attributed. Only the baseline is reset; history is kept.
+	if goodGap > maxWorkGap {
+		ms.SkipAcceptedCatchup = true
+	}
 	if acc, ok := fnum(snap.Shares.Accepted); ok {
 		switch {
 		case !ms.HaveAccepted:
+		case ms.SkipAcceptedCatchup && !restarted && acc >= ms.LastAccepted:
+			// Discard the catch-up delta; the current counter becomes the baseline.
 		case restarted || acc < ms.LastAccepted:
 			// New session: the counter restarted at 0, so all of it is new.
 			// Shares found before the first poll after the reboot are included.
@@ -350,6 +374,7 @@ func (s *Stats) observeLocked(ms *MinerStats, id, name string, snap *model.Snaps
 			ms.SharesAll += delta
 		}
 		ms.LastAccepted, ms.HaveAccepted = acc, true
+		ms.SkipAcceptedCatchup = false
 	}
 	prevToday := d.BestShare
 	if b, ok := fnum(snap.Shares.BestShare); ok {
@@ -655,28 +680,30 @@ func (ms *MinerStats) addHighlight(h Highlight) {
 
 // View is what the lottery card needs for one miner.
 type StatsView struct {
-	Leaderboard []ShareRec  `json:"leaderboard"`
+	Leaderboard       []ShareRec  `json:"leaderboard"`
 	TicketsAll        float64     `json:"tickets_all"`
-	SharesAll         int64       `json:"shares_all"`
+	SharesAll         int64       `json:"raw_shares_all"`
+	LifetimeShares    float64     `json:"lifetime_shares"`
+	LifetimeShareDiff float64     `json:"lifetime_share_difficulty"`
 	EstimatedDays     int         `json:"estimated_days,omitempty"`
 	EstimatedHashes   float64     `json:"estimated_hashes,omitempty"`
 	EstimatedShares   int64       `json:"estimated_shares,omitempty"`
 	LifetimeHashes    float64     `json:"lifetime_hashes"`
 	LifetimeEstimated bool        `json:"lifetime_estimated,omitempty"`
 	LifetimeSince     string      `json:"lifetime_since,omitempty"`
-	TicketsDay  float64     `json:"tickets_today"`
-	ExpectedAll float64     `json:"expected_all"`
-	ExpectedDay float64     `json:"expected_today"`
-	Today       DayRec      `json:"today"`
-	TodayAvgTHs float64     `json:"today_avg_ths"`
-	TodayUpPct  float64     `json:"today_uptime_pct"`
-	Blocks      []BlockRec  `json:"blocks"`
-	Badges      []Badge     `json:"badges"`
-	Streak      int         `json:"streak_days"`
-	Summaries   []Summary   `json:"summaries"`
-	FirstSeen   int64       `json:"first_seen"`
-	Highlights  []Highlight `json:"highlights,omitempty"`
-	Milestones  []Badge     `json:"milestones,omitempty"`
+	TicketsDay        float64     `json:"tickets_today"`
+	ExpectedAll       float64     `json:"expected_all"`
+	ExpectedDay       float64     `json:"expected_today"`
+	Today             DayRec      `json:"today"`
+	TodayAvgTHs       float64     `json:"today_avg_ths"`
+	TodayUpPct        float64     `json:"today_uptime_pct"`
+	Blocks            []BlockRec  `json:"blocks"`
+	Badges            []Badge     `json:"badges"`
+	Streak            int         `json:"streak_days"`
+	Summaries         []Summary   `json:"summaries"`
+	FirstSeen         int64       `json:"first_seen"`
+	Highlights        []Highlight `json:"highlights,omitempty"`
+	Milestones        []Badge     `json:"milestones,omitempty"`
 
 	OddsEarned OddsEarned    `json:"odds_earned_today"`
 	Health     ShareHealth   `json:"share_health"`
@@ -693,7 +720,7 @@ func (s *Stats) View(id string, net netdata.Snapshot) StatsView {
 		EstimatedDays: ms.EstimatedDays, EstimatedHashes: ms.EstimatedHashes, EstimatedShares: ms.EstimatedShares,
 		LifetimeHashes: ms.TicketsAll + ms.EstimatedHashes, LifetimeEstimated: ms.EstimatedDays > 0, LifetimeSince: ms.earliestDate(now.Location()),
 		ExpectedAll: ms.ExpectedAll,
-		Blocks: append([]BlockRec(nil), ms.Blocks...), Summaries: append([]Summary(nil), ms.Summaries...), FirstSeen: ms.FirstSeen,
+		Blocks:      append([]BlockRec(nil), ms.Blocks...), Summaries: append([]Summary(nil), ms.Summaries...), FirstSeen: ms.FirstSeen,
 		Highlights: append([]Highlight(nil), ms.Highlights...)}
 	if n := len(ms.Days); n > 0 && ms.Days[n-1].Date == now.Format("2006-01-02") {
 		v.Today = ms.Days[n-1]
@@ -701,6 +728,8 @@ func (s *Stats) View(id string, net netdata.Snapshot) StatsView {
 	for i := range v.Highlights {
 		v.Highlights[i] = displayHighlight(v.Highlights[i], now)
 	}
+	v.LifetimeShares = v.LifetimeHashes / (defaultEstPoolDiff * hashesPerDiff1)
+	v.LifetimeShareDiff = defaultEstPoolDiff
 	v.TicketsDay, v.ExpectedDay = v.Today.Hashes, v.Today.Expected
 	if v.Today.OnlineSec > 0 {
 		v.TodayAvgTHs = v.Today.Hashes / v.Today.OnlineSec / 1e12
