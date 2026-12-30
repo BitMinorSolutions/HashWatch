@@ -88,12 +88,11 @@ func (ms *MinerStats) addWork(from, to time.Time, hashes, netDiff float64) float
 	if from.Before(mid) && span > 0 {
 		todayFrac = math.Max(0, math.Min(1, to.Sub(mid).Seconds()/span))
 	}
-	add := func(d *DayRec, h, sec float64) {
+	add := func(d *DayRec, h float64) {
 		if h <= 0 {
 			return
 		}
 		d.Hashes += h
-		d.OnlineSec += sec
 		ms.TicketsAll += h
 		if netDiff > 0 {
 			lam := h / lottery.HashesPerBlock(netDiff)
@@ -103,12 +102,12 @@ func (ms *MinerStats) addWork(from, to time.Time, hashes, netDiff float64) float
 	}
 	today := ms.day(to.Format("2006-01-02"))
 	todayH := hashes * todayFrac
-	add(today, todayH, span*todayFrac)
+	add(today, todayH)
 	if todayFrac < 1 {
 		prevDate := mid.Add(-time.Second).Format("2006-01-02")
 		for i := range ms.Days {
 			if ms.Days[i].Date == prevDate {
-				add(&ms.Days[i], hashes-todayH, span*(1-todayFrac))
+				add(&ms.Days[i], hashes-todayH)
 				break
 			}
 		}
@@ -116,7 +115,7 @@ func (ms *MinerStats) addWork(from, to time.Time, hashes, netDiff float64) float
 	return todayH
 }
 
-// countWork updates tickets and online time from the Total MH counter.
+// countWork updates tickets from the Total MH counter. Online time is counted separately.
 // gap is the seconds since the previous poll (good or not); goodGap the
 // seconds since the previous good poll.
 func (s *Stats) countWork(ms *MinerStats, snap *model.Snapshot, now time.Time, goodGap float64, restarted bool, netDiff float64) {
@@ -289,6 +288,8 @@ type HealthWindow struct {
 	Ratio    float64 `json:"ratio"`         // credited / expected (0 when expected is 0)
 	SpanSec  float64 `json:"span_sec"`
 	Samples  int     `json:"samples"`
+	FullAt   int64   `json:"full_at,omitempty"` // when this rolling window will hold its full length
+	Complete *bool   `json:"complete,omitempty"`
 }
 
 // ShareHealth is the pool-credit check for one miner.
@@ -386,6 +387,9 @@ func healthView(ms *MinerStats, now time.Time) ShareHealth {
 	ratio(&h.SinceBoot)
 	h.H1 = windowHealth(ms.Health, now.Unix(), 3600)
 	h.H24 = windowHealth(ms.Health, now.Unix(), 24*3600)
+	// Same gate as healthWarn1h: history must reach back the full window.
+	setHealthCoverage(&h.H1, ms.Health[0].T, now.Unix(), 3600)
+	setHealthCoverage(&h.H24, ms.Health[0].T, now.Unix(), 24*3600)
 	if h.H1.Expected > 0 || h.SinceBoot.Expected > 0 {
 		h.Status = "ok"
 	}

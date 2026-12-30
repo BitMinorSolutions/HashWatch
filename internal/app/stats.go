@@ -49,6 +49,9 @@ type DayRec struct {
 	Shares     int64   `json:"shares,omitempty"`
 	Blocks     int     `json:"blocks"`
 	OfflineSec float64 `json:"offline_sec,omitempty"` // seconds the miner was offline or unreachable today
+
+	SeparateOnline    bool    `json:"separate_online,omitempty"`
+	LegacyDowntimeSec float64 `json:"legacy_downtime_sec,omitempty"`
 }
 
 type Summary struct {
@@ -114,6 +117,9 @@ type MinerStats struct {
 	OutageMH     float64        `json:"outage_mh,omitempty"`
 	OutageHaveMH bool           `json:"outage_have_mh,omitempty"`
 	LastRateHs   float64        `json:"last_rate_hs,omitempty"`
+
+	LastCounterAt int64              `json:"last_counter_at,omitempty"`
+	PendingSeen   map[string]float64 `json:"pending_seen,omitempty"`
 }
 
 const (
@@ -169,7 +175,7 @@ func (ms *MinerStats) day(date string) *DayRec {
 	if n := len(ms.Days); n > 0 && ms.Days[n-1].Date == date {
 		return &ms.Days[n-1]
 	}
-	ms.Days = append(ms.Days, DayRec{Date: date})
+	ms.Days = append(ms.Days, DayRec{Date: date, SeparateOnline: true})
 	if len(ms.Days) > daysKept {
 		ms.Days = ms.Days[len(ms.Days)-daysKept:]
 	}
@@ -258,6 +264,9 @@ func (s *Stats) observeLocked(ms *MinerStats, id, name string, snap *model.Snaps
 	if n := len(ms.Days); n > 0 && ms.Days[n-1].Date != date {
 		p.alerts = append(p.alerts, s.rollover(ms, base, now, fun)...)
 	}
+	for i := range ms.Days {
+		ms.Days[i].separateOnline()
+	}
 	d := ms.day(date)
 	rawGap := 0.0 // seconds since the previous poll, however long
 	if ms.LastPoll > 0 {
@@ -272,6 +281,12 @@ func (s *Stats) observeLocked(ms *MinerStats, id, name string, snap *model.Snaps
 	}
 	ms.LastPoll = now.Unix()
 	d.SeenSec += dt
+	if dt > 0 {
+		if ms.PendingSeen == nil {
+			ms.PendingSeen = map[string]float64{}
+		}
+		ms.PendingSeen[date] += dt
+	}
 	restarted := false
 	if snap != nil && snap.OK {
 		goodGap := 0.0
@@ -280,6 +295,7 @@ func (s *Stats) observeLocked(ms *MinerStats, id, name string, snap *model.Snaps
 		}
 		restarted = restartedSince(ms, snap, goodGap)
 	}
+	prior := priorPoll{outageFrom: ms.OutageFrom, outageMH: ms.OutageMH, outageHaveMH: ms.OutageHaveMH, rate: ms.rateHint()}
 	ms.trackDowntime(snap, now, restarted)
 	if snap == nil || !snap.OK {
 		return p
@@ -289,6 +305,7 @@ func (s *Stats) observeLocked(ms *MinerStats, id, name string, snap *model.Snaps
 		goodGap = math.Max(0, float64(now.Unix()-ms.LastGoodPoll))
 	}
 	firstGood := !ms.HaveGood
+	ms.countOnline(snap, now, prior, restarted)
 	// Tickets: deltas of the miner's own Total MH counter (see lottery_cleanup.go).
 	s.countWork(ms, snap, now, goodGap, restarted, net.Difficulty)
 	ms.sampleHealth(snap, now, restarted)
@@ -458,7 +475,7 @@ func (s *Stats) rollover(ms *MinerStats, base Alert, now time.Time, fun FunSetti
 			when = "This week"
 		}
 		al.Title = when + " on " + base.MinerName
-		al.Body = fmt.Sprintf("Avg %.2f TH/s · online %.0f%% · best share %s · %s tickets.", sm.AvgTHs, sm.UptimePct, siDiff(sm.BestShare), siCount(sm.Hashes))
+		al.Body = fmt.Sprintf("Avg %.2f TH/s · online %.0f%% · %s · %s tickets.", sm.AvgTHs, sm.UptimePct, summaryRecordText(sm), siCount(sm.Hashes))
 		if sm.Blocks > 0 {
 			al.Body += fmt.Sprintf(" %d block%s found!", sm.Blocks, plural(float64(sm.Blocks), "", "s"))
 		}
@@ -657,6 +674,9 @@ func (s *Stats) View(id string, net netdata.Snapshot) StatsView {
 	if n := len(ms.Days); n > 0 && ms.Days[n-1].Date == now.Format("2006-01-02") {
 		v.Today = ms.Days[n-1]
 	}
+	for i := range v.Highlights {
+		v.Highlights[i] = displayHighlight(v.Highlights[i], now)
+	}
 	v.TicketsDay, v.ExpectedDay = v.Today.Hashes, v.Today.Expected
 	if v.Today.OnlineSec > 0 {
 		v.TodayAvgTHs = v.Today.Hashes / v.Today.OnlineSec / 1e12
@@ -672,9 +692,13 @@ func (s *Stats) View(id string, net netdata.Snapshot) StatsView {
 	}
 	v.Health = healthView(ms, now)
 	v.Downtime = DowntimeToday{OfflineSec: v.Today.OfflineSec + ms.openOutageSec(now)}
-	// OnlineSec can include an unreachable stretch that was later settled as
-	// downtime; leave that stretch out of the average.
-	if hashing := v.Today.OnlineSec - v.Today.OfflineSec; hashing > 0 {
+	// Older versions could add an unreachable stretch to OnlineSec that was
+	// later settled as downtime; leave that legacy stretch out of the average.
+	overlap := v.Today.OfflineSec
+	if v.Today.SeparateOnline {
+		overlap = v.Today.LegacyDowntimeSec
+	}
+	if hashing := v.Today.OnlineSec - overlap; hashing > 0 {
 		v.Downtime.AvgHs = v.Today.Hashes / hashing
 	} else if v.Today.OnlineSec > 0 {
 		v.Downtime.AvgHs = v.Today.Hashes / v.Today.OnlineSec

@@ -842,7 +842,7 @@ VIEWS.performance = {
     const echu = (er.echu && er.echu.length) ? er.echu.join(" ") : "0";
     $("#shares").innerHTML = sharesBlock().html + `<div class="list two">${kv([
       ["Rejected", `${fmt(sh.rejected)} <span class="t3">· ${fmt(sh.reject_pct, 2)}%</span>`], ["Stale", `${fmt(sh.stale)} <span class="t3">· ${fmt(sh.stale_pct, 2)}%</span>`],
-      ["Hardware errors", `${fmt(sh.hw_errors)} <span class="t3">· ${isNum(sh.device_hw_pct) ? fmt(sh.device_hw_pct, 3) + "%" : "—"}</span>`], ["Chip error rate (DH)", isNum(sh.dh_pct) ? fmt(sh.dh_pct, 3) + "%" : "—"], ["Best share", `<span title="${fmt(sh.best_share)}">${si(sh.best_share)}</span>`],
+      ["Hardware errors", `${fmt(sh.hw_errors)} <span class="t3">· ${isNum(sh.device_hw_pct) ? fmt(sh.device_hw_pct, 3) + "%" : "—"}</span>`], ["Chip error rate (DH)", isNum(sh.dh_pct) ? fmt(sh.dh_pct, 3) + "%" : "—"], ["Best share", `<span title="${isNum(sh.best_share) && +sh.best_share > 0 ? esc(fmt(sh.best_share)) : "No best share yet"}">${shareDiff(sh.best_share)}</span>`],
       ["Pool ping", isNum(er.ping_ms) ? fmt(er.ping_ms) + " ms" : "—"], ["Get / remote fails", `${fmt(sh.get_failures)} / ${fmt(sh.remote_failures)}`],
       ["ECHU / ECMM / CRC", `${esc(echu)} / ${fmt(er.ecmm)} / ${fmt(er.crc)}`], ["Work utility", fmt(hr.wu, 0)], ["GHS avg", fmt(hr.ghs_avg, 1)], ["Blocks found", fmt(sh.found_blocks)],
       ["Last share", ap && ap.last_share_unix ? `<span data-rel="${ap.last_share_unix}">${rel(ap.last_share_unix)}</span>` : "—"], ["Block height", ap && ap.block_height ? fmt(ap.block_height) : "—"]])}</div>`;
@@ -909,7 +909,7 @@ VIEWS.pools = {
         <div>${p.stratum_active ? '<span class="pill accent"><span class="dot" style="background:var(--accent)"></span>Active</span>' : alive ? '<span class="pill">Standby</span>' : `<span class="pill bad"><span class="dot"></span>${esc(p.status || "Down")}</span>`}</div></div>`; }).join("")
       : '<div class="pool"><span class="t3" style="grid-column:1/-1">No pools reported.</span></div>';
     $("#poolStats").innerHTML = kv([["Pools alive", `${ps.filter(p => (p.status || "").toLowerCase() === "alive").length} of ${ps.length}`], ["Pool ping", isNum(er.ping_ms) ? fmt(er.ping_ms) + " ms" : "—"],
-      ["Best share", si(sh.best_share)], ["Get failures", fmt(sh.get_failures)], ["Remote failures", fmt(sh.remote_failures)], ["Network blocks", fmt(sh.network_blocks)]]);
+      ["Best share", shareDiff(sh.best_share)], ["Get failures", fmt(sh.get_failures)], ["Remote failures", fmt(sh.remote_failures)], ["Network blocks", fmt(sh.network_blocks)]]);
   },
 };
 
@@ -1533,7 +1533,10 @@ function updateBadgesSheet() {
   const L = S.lot || {}, st = L.stats || {};
   const sm = (st.summaries || [])[0];
   if ($("#sumList")) {
-    $("#sumList").innerHTML = sm ? `<div class="sum">${ic("calendar-clock", "sm t3")}<span><b>${sm.kind === "weekly" ? "Last week" : "Yesterday"}</b> · ${fmt(sm.avg_ths, 2)} TH/s avg · ${fmt(sm.uptime_pct, 1)}% online · best share ${big(sm.best_share, 2)} · ${big(sm.hashes)} tickets${sm.blocks ? ` · <b style="color:var(--accent)">${sm.blocks} block!</b>` : ""}</span></div>` : "";
+    const td = st.today;
+    const todayHTML = td && td.date ? `<div class="sum" id="sumToday">${ic("calendar-clock", "sm t3")}<span title="${esc(recordText(td, "today"))}"><b>Today</b> · ${esc(recordText(td, "today"))}</span></div>` : "";
+    const previousHTML = sm ? `<div class="sum">${ic("calendar-clock", "sm t3")}<span><b>${sm.kind === "weekly" ? "Last week" : "Yesterday"}</b> · ${fmt(sm.avg_ths, 2)} TH/s avg · ${fmt(sm.uptime_pct, 1)}% online · ${esc(recordText(sm, sm.kind === "weekly" ? "week" : "yesterday"))} · ${big(sm.hashes)} tickets${sm.blocks ? ` · <b style="color:var(--accent)">${sm.blocks} block!</b>` : ""}</span></div>` : "";
+    $("#sumList").innerHTML = todayHTML + previousHTML;
   }
   if ($("#streak")) $("#streak").innerHTML = st.streak_days ? `<span class="pill accent">${ic("flame", "sm")}${st.streak_days}-day streak</span>` : "";
   const bd = st.badges || [];
@@ -2073,7 +2076,7 @@ const MINING = {
   },
   bestToday() {
     const st = S.lot && S.lot.stats, d = st && st.today;
-    const v = d && isNum(d.best_share) ? +d.best_share : 0;
+    const v = d && !d.no_new_record && isNum(d.best_share) ? +d.best_share : 0;
     return v > 0 ? v : 0;
   },
   agoText(unix) {
@@ -2221,6 +2224,23 @@ VIEWS.raw = {
   },
 };
 
+/* ---------- display fixes: daily records and share health windows ---------- */
+function recordText(d, period = "today") {
+  if (d && !d.no_new_record && isNum(d.best_share) && +d.best_share > 0) return "best share " + big(d.best_share, 2);
+  if (period === "yesterday") return "No new record yesterday";
+  if (period === "week") return "No new record this week";
+  if (period === "24h") return "No new record in the last 24 hours";
+  return "No new record today";
+}
+function shareDiff(v, d = 2) { return isNum(v) && +v > 0 ? si(v, d) : "—"; }
+function displayAlertBody(a) {
+  const body = String(a.body || "");
+  if (a.kind !== "summary") return body;
+  const title = String(a.title || "");
+  const period = title.startsWith("This week on ") ? "week" : title.startsWith("Daily summary") ? "24h" : "yesterday";
+  return body.replace(/best share 0(?:\.0+)?(?=\s*·|\.|$)/g, recordText(null, period));
+}
+
 /* ---------------- alerts ---------------- */
 const KIND_ICON = { block: "party-popper", offline: "wifi-off", hashrate: "activity", temp: "thermometer", pool: "network", link: "link", test: "bell", nearmiss: "crosshair", badge: "award", summary: "calendar-clock", auto: "sliders-horizontal", user: "users" };
 async function loadAlerts() {
@@ -2240,7 +2260,7 @@ function newAlerts(items, latest) {
   fresh.forEach(a => S.alerts.unshift(a));
   S.alertSeen = Math.max(S.alertSeen, latest || 0, ...fresh.map(a => a.id)); LS.set("hw_alert_seen", S.alertSeen);
   const last = fresh[fresh.length - 1];
-  if (last.kind !== "block") toast(alertTitle(last), last.level, last.body);
+  if (last.kind !== "block") toast(alertTitle(last), last.level, displayAlertBody(last));
   badge(); renderCelebrate(); if (S.route === "alerts") VIEWS.alerts.update();
 }
 function badge() {
@@ -2299,7 +2319,7 @@ function alertText(a) {
   }
   const t = alertTitle(a);
   if (a.by) return `<b>${esc(t)}</b><span><span class="al-by"><span class="av">${esc(initials(a.by))}</span>${esc(a.by)}</span></span>`;
-  return `<b>${esc(t)}${a.kind === "user" && a.miner_name ? ` <span class="mn">· ${esc(a.miner_name)}</span>` : ""}</b><span>${esc(a.body)}</span>`;
+  return `<b>${esc(t)}${a.kind === "user" && a.miner_name ? ` <span class="mn">· ${esc(a.miner_name)}</span>` : ""}</b><span>${esc(displayAlertBody(a))}</span>`;
 }
 VIEWS.alerts = {
   build: () => `<section class="panel panel-pad"><div class="sec-h"><h2>Alert history <span class="t3" id="alCount"></span></h2>
@@ -3020,11 +3040,37 @@ function lcShareHealth() {
   const h = S.lot && S.lot.stats && S.lot.stats.share_health;
   if (!h) return null;
   if (isNum(h.credited_pct)) return h.credited_pct > 0 ? h : null;
-  // a41ee29 backend: { available, h1{ratio, samples, span_sec}, since_boot{ratio}, h24, status: ok|warn|unknown }
+  // Backend: { available, h1{ratio, samples, span_sec}, since_boot{ratio}, h24, status: ok|warn|unknown }
   if (!h.available) return null;
   const w = h.h1 && h.h1.samples > 0 && isNum(h.h1.ratio) && h.h1.ratio > 0 ? h.h1 : h.since_boot;
   if (!w || !isNum(w.ratio) || w.ratio <= 0) return null;
-  return { credited_pct: w.ratio * 100, window_sec: w === h.h1 ? 3600 : Math.round(w.span_sec || 0), warn: h.status === "warn", status: h.status };
+  return { credited_pct: w.ratio * 100, window_sec: Math.round(w.span_sec || 0), warn: h.status === "warn", status: h.status,
+    source: w === h.h1 ? "h1" : "since_boot", h1: h.h1 || null };
+}
+
+function lcHealthDuration(sec) {
+  sec = Math.max(0, Math.floor(isNum(sec) ? +sec : 0));
+  if (sec < 60) return "less than 1 min";
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
+  if (h && m) return h + "h " + m + " min";
+  if (h) return h + "h";
+  return m + " min";
+}
+
+// "last 8 min · full hour at 9:23 PM" until the rolling window is full.
+function lcHealthWindow(w, fullSec = 3600) {
+  const span = w && isNum(w.span_sec) ? Math.max(0, +w.span_sec) : 0;
+  const complete = w && typeof w.complete === "boolean" ? w.complete : span >= fullSec;
+  const day = fullSec >= 86400;
+  if (complete) return { complete: true, text: day ? "last 24h" : "last 1h" };
+  let text = span < 60 ? "under a minute of data" : "last " + lcHealthDuration(span);
+  if (w && isNum(w.full_at) && +w.full_at > 0) {
+    const d = new Date(+w.full_at * 1000);
+    const time = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+    const when = day ? d.toLocaleDateString("en-US", { month: "short", day: "numeric" }) + ", " + time : time;
+    text += " · " + (day ? "full 24h at " : "full hour at ") + when;
+  }
+  return { complete: false, text };
 }
 
 
@@ -3066,15 +3112,29 @@ function lcHealthLine(off) {
     cls = "off"; txt = "Share health · waiting for pool data";
   } else {
     const p = (+h.credited_pct).toFixed(2) + "%";
-    const win = lcDown(h.window_sec || 3600);
+    let win;
+    if (h.source) win = lcHealthWindow(h.h1, 3600);
+    else if (isNum(h.window_sec) && +h.window_sec > 0) win = lcHealthWindow({ span_sec: +h.window_sec }, 3600);
+    else win = { complete: false, text: "" };
     if (h.warn) {
       cls = "warn";
-      txt = 'Pool credited <b>' + p + '</b> of submitted work · below 98% for ' + win;
-      tip = "Below 98% for at least " + win + ". Check the pool connection, the relay and stale shares.";
+      const dur = lcDown(h.source === "h1" && win.complete ? 3600 : (h.window_sec || 3600));
+      txt = 'Pool credited <b>' + p + '</b> of submitted work · below 98% for ' + dur;
+      tip = "Below 98% for at least " + dur + ". Check the pool connection, the relay and stale shares.";
     } else {
       cls = "ok";
       txt = 'Pool credited <b>' + p + '</b> of submitted work';
-      tip = "Work the pool credited compared with the work your miner submitted, over the last " + win + ". Normal is 98–102%.";
+      tip = "Work the pool credited compared with the work your miner submitted";
+      if (h.source === "since_boot") {
+        tip += ", since the miner started.";
+        if (win.text) tip += " Rolling window: " + win.text + ".";
+      } else if (win.text) {
+        tip += ", over the " + win.text + ".";
+      } else {
+        tip += ".";
+      }
+      tip += " Normal is 98–102%.";
+      if (!win.complete) tip += " Warnings are held until a full hour of data is available.";
     }
   }
   line.className = "lc-health " + cls;
@@ -3249,7 +3309,7 @@ const LOTTO = {
 
     lcEarnedLine();
 
-    const lb = (st.leaderboard || []).slice(0, 3);
+    const lb = (st.leaderboard || []).filter(s => isNum(s.diff) && +s.diff > 0).slice(0, 3);
     const bestHTML = lb.length
       ? lb.map((s, i) => `<div class="bs"><i>${i + 1}</i><b>${big(s.diff, 2)}</b><span class="t" title="${esc(absTime(s.t))}"><span class="mw-day-full">${esc(dayLabel(s.t))}</span><span class="mw-day-short">${esc(mwDay(s.t))}</span></span></div>`).join("")
       : `<div class="v3-empty">No best shares yet</div>`;
