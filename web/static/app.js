@@ -1074,7 +1074,16 @@ async function send(path, body, okText, msgSel, after) {
   $$("#ctlCols button, #ctlCols input").forEach(x => x.disabled = true);
   try {
     const r = await api(path, { method: "POST", body });
-    if (r.data) S.data = r.data; if (after) after();
+    if (r.data) {
+      // Control replies omit relay metadata; keep what the live view already showed for the same pool.
+      const prev = (S.data && S.data.pools) || [];
+      (r.data.pools || []).forEach((p, i) => {
+        const q = prev[i];
+        if (q && q.relay && !p.relay && q.url === p.url && q.stratum_url === p.stratum_url) p.relay = q.relay;
+      });
+      S.data = r.data;
+    }
+    if (after) after();
     update(false);
     const c = r.control || {}, mm = msgSel ? $(msgSel) : null;
     if (mm) { mm.className = "status-line on ok"; mm.innerHTML = `${ic("circle-check", "sm")}<span><b style="color:var(--t1);font-weight:550">${esc(okText)}.</b> Miner replied “${esc(r.message || "OK")}”. Now ${esc(LEVEL[c.work_name] || c.work_name || "—")} · light ${esc(MODE[c.led_mode] || c.led_mode || "—")}.</span>`; }
@@ -1787,7 +1796,8 @@ const DASH = {
     if ($("#spTmp")) $("#spTmp").innerHTML = off ? "" : v3Spark(recent("tmax", secs), "#f08a3c", { target: tgtOf() });
 
     setV("vPow", off ? "—" : isNum(p.watts) ? fmt(p.watts, 0) : "—");
-    if ($("#vPowS")) $("#vPowS").innerHTML = off ? "—" : `<b>${isNum(p.voltage_v) ? fmt(p.voltage_v, 2) + " V" : "—"}</b> · MPO ${isNum(p.mpo_w) ? fmt(p.mpo_w, 0) + " W" : "—"}`;
+    if ($("#vPowS")) $("#vPowS").innerHTML = off ? "—" : `<span class="mw-power-part"><b>${isNum(p.voltage_v) ? '<span class="mw-voltage-full">' + fmt(p.voltage_v, 2) + ' V</span><span class="mw-voltage-short">' + fmt(p.voltage_v, 0) + ' V</span>' : "—"}</b></span> <span class="mw-power-part">· MPO ${isNum(p.mpo_w) ? fmt(p.mpo_w, 0) + " W" : "—"}</span>`;
+    if ($("#vPowS")) $("#vPowS").title = off ? "" : (isNum(p.voltage_v) ? fmt(p.voltage_v, 2) + " V" : "—") + " · MPO " + (isNum(p.mpo_w) ? fmt(p.mpo_w, 0) + " W" : "—");
     if ($("#spPow")) $("#spPow").innerHTML = off ? "" : v3Spark(recent("w", secs), "#c9cdd4");
 
     setV("vEff", off ? "—" : isNum(eff) ? fmt(eff, 1) : "—");
@@ -1799,9 +1809,16 @@ const DASH = {
     if ($("#vFanS")) $("#vFanS").innerHTML = off ? "—" : `<b>${isNum(fn.percent) ? fmt(fn.percent, 0) + "%" : "—"}</b> · ${fanMode}`;
     if ($("#spFan")) $("#spFan").innerHTML = off ? "" : v3Spark(recent("rpm", secs), "#6fb3d9");
 
-    setV("vUp", off ? "—" : (u.human || "—"));
+    setV("vUp", off ? "—" : mwUptime(u));
     const sinceUnix = u.seconds ? Math.round(Date.now() / 1000 - u.seconds) : 0;
-    if ($("#vUpS")) $("#vUpS").textContent = off || !sinceUnix ? "—" : "since " + absTime(sinceUnix);
+    if ($("#vUpS")) {
+      if (off || !sinceUnix) $("#vUpS").textContent = "—";
+      else {
+        const full = "since " + absTime(sinceUnix);
+        const short = "since " + new Date(sinceUnix * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+        $("#vUpS").innerHTML = '<span class="mw-full">' + esc(full) + '</span><span class="mw-short">' + esc(short) + '</span>';
+      }
+    }
 
     const best = MINING.best();
     const cl = S.lot && S.lot.odds && isNum(S.lot.odds.best_share_closeness) ? S.lot.odds.best_share_closeness : 0;
@@ -1859,7 +1876,7 @@ const DASH = {
     if ($("#psStrip")) {
       $("#psStrip").innerHTML = `<div class="sh-top"><span class="val">${off ? "—" : fmt(acc)}</span><span class="sub">accepted</span><span class="pct">${off || !tot ? "—" : accPct.toFixed(2) + "%"}</span></div>
         <div class="shbar"><div class="bar">${tot > 0 ? `<i style="width:${accPct.toFixed(2)}%;background:#3ccf8e"></i>${stl > 0 ? `<i style="width:${Math.max(0.6, stlPct).toFixed(2)}%;background:#d4a24a"></i>` : ""}${rej > 0 ? `<i style="width:${Math.max(0.6, rejPct).toFixed(2)}%;background:#f06363"></i>` : ""}` : ""}</div>
-          <div class="bl"><span><i style="background:#3ccf8e"></i>Accepted</span><span><i style="background:#d4a24a"></i>Stale ${fmt(stl)}</span><span><i style="background:#f06363"></i>Rejected ${fmt(rej)}</span></div></div>`;
+          <div class="bl"><span><i style="background:#3ccf8e"></i>Accepted</span>${mwLegendCount("#d4a24a", "Stale", stl)}${mwLegendCount("#f06363", "Rejected", rej)}</div></div>`;
     }
     if ($("#psPools")) {
       const rows = ps.slice(0, 3).map((p, i) => {
@@ -1867,10 +1884,9 @@ const DASH = {
         const aliveP = (p.status || "").toLowerCase() === "alive";
         const stTxt = isAct ? "Active" : aliveP ? "Standby" : (p.status || "Down");
         const stCls = isAct ? "amber" : aliveP ? "" : "bad";
-        const url = hostOf(p.stratum_url || p.url || "—").replace(/^stratum\+(tcp|ssl):\/\//i, "");
         const wk = workerLabel(p.user, i + 1);
         const rejStl = isNum(p.rejected) || isNum(p.stale) ? `${fmt(p.rejected || 0)} · ${fmt(p.stale || 0)}` : "— · —";
-        return `<div class="pool ${isAct ? "act" : ""}"><span class="pn">${i + 1}</span><div class="pu"><div class="url mono">${esc(url)}</div><div class="wk">${esc(wk)}</div></div><span class="c">${isNum(p.accepted) ? fmt(p.accepted) : "—"}</span><span class="c rej">${rejStl}</span>${v3pill(stTxt, stCls)}</div>`;
+        return `<div class="pool ${isAct ? "act" : ""}"><span class="pn">${i + 1}</span>${mwPoolRowHTML(p, wk)}<span class="c">${isNum(p.accepted) ? fmt(p.accepted) : "—"}</span><span class="c rej">${rejStl}</span>${v3pill(stTxt, stCls)}</div>`;
       }).join("");
       $("#psPools").innerHTML = `<div class="pool hd"><span></span><span>Pool · worker</span><span class="c">Accepted</span><span class="c rej">Rej · stale</span><span></span></div>${rows || '<div class="v3-empty">No pools reported.</div>'}`;
     }
@@ -2157,7 +2173,6 @@ const MINING = {
       }
     }
     const ap = activePool(), ps = d.pools || [], apIdx = ap ? poolIndex(ps, ap) : 1;
-    const poolName = (S.mining && S.mining.height && S.mining.height.pool) || (ap ? hostOf(ap.stratum_url || ap.url) : "—");
     const blkH = tip.height || (S.mining && S.mining.height && S.mining.height.height) || 0;
     const acc = d.shares && isNum(d.shares.accepted) ? fmt(d.shares.accepted) : "—";
     const wk = this.workerName(ap, apIdx);
@@ -2165,7 +2180,7 @@ const MINING = {
     const lastDiff = ap && isNum(ap.last_share_diff) && ap.last_share_diff > 0 ? big(ap.last_share_diff, 2) + " diff" : "";
     if ($("#mineStats")) {
       $("#mineStats").innerHTML = `
-        <div><span>Pool</span><b>${esc(poolName)}</b></div>
+        ${mwPoolHTML(mwPool(d, S.mining))}
         <div><span>Block height</span><b>${blkH ? fmt(blkH) : "—"}</b></div>
         <div><span>Shares &amp; worker</span><b>${acc}<small>${esc(wk)}</small></b></div>
         <div><span>Last share</span><b>${lastU ? this.agoText(lastU) : "—"}${lastDiff ? `<small>${esc(lastDiff)}</small>` : ""}</b></div>`;
@@ -2701,6 +2716,215 @@ function ntfyUI() {
   };
 }
 
+// Add these helpers inside the existing app.js closure.
+// Uptime KPI only. Keep backend uptime.human unchanged for other views.
+function mwUptime(u) {
+  u = u || {};
+  if (!isNum(u.seconds)) return u.human || "—";
+  const s = Math.max(0, Math.floor(Number(u.seconds)));
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+  if (d >= 1) return d + "d " + h + "h";
+  if (h >= 1) return h + "h " + m + "m";
+  return m + "m";
+}
+
+// Compact decimal units for the four Lottery stats.
+function mwCompact(v) {
+  if (!isNum(v)) return "—";
+  v = Number(v);
+  const units = ["", "K", "M", "B", "T", "Q", "Qi", "Sx", "Sp"];
+  if (v < 1000) return fmt(v);
+  let i = 0;
+  while (v >= 1000 && i < units.length - 1) { v /= 1000; i++; }
+  let rounded = v < 100 ? Number(v.toFixed(1)) : Math.round(v);
+  if (rounded >= 1000 && i < units.length - 1) { rounded = 1; i++; }
+  return String(rounded) + units[i];
+}
+function mwTime(y) {
+  if (!isNum(y) || y <= 0) return "—";
+  if (y < 1 / 12) return Math.round(y * 365) + " days";
+  if (y < 2) return (y * 12).toFixed(0) + " months";
+  if (Math.round(y) < 10000) return fmt(Math.round(y)) + " years";
+  return mwCompact(y) + " years";
+}
+function mwUSD(v) {
+  if (!isNum(v) || v <= 0) return "—";
+  return Number(v) < 1000000 ? usd(v) : "$" + mwCompact(v);
+}
+
+function mwEndpoint(raw) {
+  let s = String(raw || "").trim();
+  if (!s) return null;
+  let scheme = "";
+  const sm = s.match(/^([a-z][a-z0-9+.-]*):\/\//i);
+  if (sm) { scheme = sm[1].toLowerCase(); s = s.slice(sm[0].length); }
+  // Ignore any user info, path, query or fragment. Never display credentials or payout data.
+  s = s.split(/[/?#]/)[0];
+  if (s.includes("@")) s = s.slice(s.lastIndexOf("@") + 1);
+  let host = "", port = "";
+  if (s.startsWith("[")) {
+    const end = s.indexOf("]");
+    if (end < 0) return null;
+    host = s.slice(0, end + 1);
+    const rest = s.slice(end + 1);
+    if (rest.startsWith(":")) port = rest.slice(1);
+  } else {
+    const parts = s.split(":");
+    host = parts[0];
+    if (parts.length === 2) port = parts[1];
+  }
+  host = host.toLowerCase().replace(/\.$/, "");
+  if (!host || !/^[a-z0-9.\[\]:-]+$/.test(host)) return null;
+  if (!/^\d+$/.test(port)) port = "";
+  return { scheme, host, port, address: host + (port ? ":" + port : "") };
+}
+
+function mwPoolName(host) {
+  const names = [
+    ["ckpool.org", "ckpool"],
+    ["public-pool.io", "Public Pool"],
+    ["braiins.com", "Braiins"],
+    ["slushpool.com", "Braiins"],
+    ["f2pool.com", "F2Pool"],
+    ["antpool.com", "AntPool"],
+    ["viabtc.com", "ViaBTC"],
+    ["foundrydigital.com", "Foundry USA"]
+  ];
+  for (const [domain, name] of names) {
+    if (host === domain || host.endsWith("." + domain)) return name;
+  }
+  return host;
+}
+
+function mwPool(d, mining) {
+  const ps = (d && d.pools) || [];
+  const ap = ps.find(p => p.stratum_active) || ps.find(p => String(p.status || "").toLowerCase() === "alive");
+  let ep = ap ? mwEndpoint(ap.url) : null;
+  const reported = ap ? mwEndpoint(ap.stratum_url) : null;
+  if (!ep) ep = reported;
+  else if (reported && reported.host === ep.host) {
+    ep = { ...ep, port: ep.port || reported.port, scheme: ep.scheme || reported.scheme };
+    ep.address = ep.host + (ep.port ? ":" + ep.port : "");
+  }
+  if (!ep) {
+    const h = mining && mining.height;
+    ep = h ? (mwEndpoint(h.pool_url) || mwEndpoint(h.pool)) : null;
+  }
+  if (!ep) return { label: "—", address: "", title: "" };
+
+  const relay = ap && ap.relay;
+  const protocol = p => p === "sv2" ? "SV2" : p === "sv1" ? "SV1" : "";
+  let label;
+  if (relay) {
+    const up = mwEndpoint(relay.upstream);
+    const proto = protocol(relay.protocol);
+    const suffix = proto ? " (" + proto + ")" : "";
+    label = up ? "Pi relay → " + mwPoolName(up.host) + suffix : "Pi relay" + suffix;
+    return {
+      label: label,
+      address: ep.host,
+      title: label + "\n" + ep.address + (up ? "\nUpstream: " + up.address : "\nUpstream unknown")
+    };
+  }
+  const directSV2 = ep.scheme.indexOf("stratum2+") === 0;
+  label = mwPoolName(ep.host) + (directSV2 ? " (SV2)" : "");
+  // For an unmapped host, avoid printing the same host twice.
+  const secondary = label === ep.host
+    ? (ep.port ? "Port " + ep.port : "")
+    : ep.address;
+  return { label, address: secondary, title: label + "\n" + ep.address };
+}
+
+function mwPoolHTML(p) {
+  return '<div class="mw-pool" title="' + esc(p.title) + '">' +
+    '<span>Pool</span><b>' + esc(p.label) + '</b>' +
+    (p.address ? '<span class="mw-pool-address">' + esc(p.address) + '</span>' : '') +
+    '</div>';
+}
+
+// Fit KPI values to the actual tile width. Units stay at least 12px.
+function mwFitKPIs() {
+  document.querySelectorAll(".app .vitals .tile").forEach(tile => {
+    const val = tile.querySelector(".val");
+    if (!val || !tile.getClientRects().length) return;
+    val.style.removeProperty("--mw-fit");
+    val.removeAttribute("data-fit");
+    const phone = tile.closest('.app[data-d="iphone"]');
+    const base = parseFloat(getComputedStyle(val).fontSize);
+    const width = () => {
+      const kids = [...val.children].filter(k => k.getClientRects().length);
+      let w = 0;
+      kids.forEach(k => {
+        const r = document.createRange(); r.selectNodeContents(k);
+        w += r.getBoundingClientRect().width;
+        w += parseFloat(getComputedStyle(k).marginLeft) || 0;
+      });
+      return w;
+    };
+    const unit = val.querySelector(".unit");
+    // Preserve the normal KPI appearance unless the value actually needs more room.
+    if (width() > val.clientWidth + 0.5) {
+      let size = base;
+      val.setAttribute("data-fit", "");
+      const min = phone ? 22 : 20;
+      while (size > min && width() > val.clientWidth + 0.5) {
+        size = Math.max(min, size - 1);
+        val.style.setProperty("--mw-fit", size + "px");
+      }
+    }
+    const sub = tile.querySelector(".sub");
+    if (sub) {
+      const full = sub.querySelector(".mw-full"), short = sub.querySelector(".mw-short");
+      if (full && short) sub.title = (getComputedStyle(short).display !== "none" ? short : full).textContent.trim();
+      else sub.title = sub.textContent.trim();
+    }
+    val.title = val.textContent.trim() + (unit ? "" : "");
+  });
+  const hero = document.querySelector(".app .hero .hv");
+  if (hero) {
+    hero.style.removeProperty("font-size");
+    // Only lower the hero size in exceptional cases.
+    const parent = hero.parentElement;
+    const top = hero.closest(".hero-top");
+    if (parent && top) {
+      let size = parseFloat(getComputedStyle(hero).fontSize);
+      const side = top.querySelector(".hero-side");
+      const sideW = side && getComputedStyle(side).display !== "none" ? side.getBoundingClientRect().width + 16 : 0;
+      const available = top.clientWidth - sideW;
+      const measure = () => [...hero.children].filter(k => !k.hidden && k.getClientRects().length).reduce((n,k) => {
+        const r=document.createRange(); r.selectNodeContents(k);
+        return n + r.getBoundingClientRect().width + (parseFloat(getComputedStyle(k).marginLeft)||0) +
+          (k.classList.contains("delta") ? 16 : 0);
+      },0);
+      while (size > 36 && measure() > available + 0.5) {
+        size -= 1;
+        hero.style.fontSize = size + "px";
+      }
+    }
+  }
+}
+
+// Pool & shares rows render each pool independently, including standby pools.
+function mwPoolRowHTML(p, worker) {
+  const info = mwPool({ pools: [Object.assign({}, p, { stratum_active: true })] }, null);
+  let address = info.title ? (info.title.split("\n")[1] || "") : "";
+  if (p.relay) {
+    const ep = mwEndpoint(p.relay.endpoint);
+    if (ep) address = ep.address;
+  }
+  if (address === info.label) address = "";
+  return '<div class="pu mw-pool-row" title="' + esc(info.title) + '">' +
+    '<div class="url mw-row-label">' + esc(info.label) + '</div>' +
+    '<div class="mw-row-sub">' +
+    (address ? '<span class="mw-row-address">' + esc(address) + '</span>' : '') +
+    '<div class="wk">' + esc(worker) + '</div></div></div>';
+}
+
+function mwLegendCount(color, name, n) {
+  return '<span title="' + esc(name + " " + fmt(n)) + '"><i style="background:' + color + '"></i>' +
+    '<span class="mw-count">' + esc(name) + ' <span class="mw-count-full">' + fmt(n) + '</span><span class="mw-count-short">' + mwCompact(n) + '</span></span></span>';
+}
+
 /* ---------------- lottery: odds, tickets, best shares, blocks feed, badges ---------------- */
 const SFX = ["", "K", "M", "G", "T", "P", "E", "Z", "Y"];
 function big(v, d = 1) { if (!isNum(v)) return "—"; v = +v; let i = 0; while (Math.abs(v) >= 1000 && i < SFX.length - 1) { v /= 1000; i++; } return (i ? v.toFixed(v < 10 ? d : 0) : fmt(v)) + SFX[i]; }
@@ -2779,16 +3003,16 @@ const LOTTO = {
         $("#lotGrid").innerHTML = `<div class="v3-empty" style="grid-column:1/-1"><b>Network data is off</b><span>Turn it on in <a href="#/settings">Settings › Privacy</a> for live odds.</span></div>`;
       } else {
         $("#lotGrid").innerHTML = `
-          <div><div class="lab">${v3ic("ticket")}Chance today</div><div class="lv a">${has ? oneIn(o.one_in_per_day) : "—"}</div><div class="sub">${has ? `${pct(o.per_day)} per day · ${pct(o.per_year)} per year` : "waiting for data"}</div></div>
-          <div><div class="lab">${v3ic("clock")}Time to block</div><div class="lv">${has ? yrs(o.years_per_block) : "—"}</div><div class="sub">${has ? `on average, at ${fmt(o.hashrate_hs / 1e12, 2)} TH/s` : "—"}</div></div>
-          <div><div class="lab">${v3ic("zap")}Tickets today</div><div class="lv">${words(st.tickets_today)}</div><div class="sub">1 hash = 1 ticket</div></div>
-          <div><div class="lab">${v3ic("box")}Block reward</div><div class="lv">${rw ? (rw.usd ? usd(rw.usd) : btc(rw.total_sat)) : "—"}</div><div class="sub">${rw ? `${btc(rw.subsidy_sat)} + fees${rw.usd ? " · " + usd(rw.price_usd) + "/BTC" : ""}` : "—"}</div></div>`;
+          <div><div class="lab">${v3ic("ticket")}Chance today</div><div class="lv a" title="${esc(has ? oneIn(o.one_in_per_day) : "—")}">${has ? "1 in " + mwCompact(o.one_in_per_day) : "—"}</div><div class="sub">${has ? `${pct(o.per_day)}/day · ${pct(o.per_year)}/year` : "waiting for data"}</div></div>
+          <div><div class="lab">${v3ic("clock")}Time to block</div><div class="lv" title="${esc(has ? yrs(o.years_per_block) : "—")}">${has ? mwTime(o.years_per_block) : "—"}</div><div class="sub">${has ? `average at ${fmt(o.hashrate_hs / 1e12, 2)} TH/s` : "—"}</div></div>
+          <div><div class="lab">${v3ic("zap")}Tickets today</div><div class="lv" title="${esc(words(st.tickets_today))}">${mwCompact(st.tickets_today)}</div><div class="sub">1 hash = 1 ticket</div></div>
+          <div><div class="lab">${v3ic("box")}Block reward</div><div class="lv" title="${esc(rw ? (rw.usd ? usd(rw.usd) : btc(rw.total_sat)) : "—")}">${rw ? (rw.usd ? mwUSD(rw.usd) : btc(rw.total_sat)) : "—"}</div><div class="sub">${rw ? `${btc(rw.subsidy_sat)} + fees${rw.usd ? " · " + usd(rw.price_usd) + "/BTC" : ""}` : "—"}</div></div>`;
       }
     }
 
     const lb = (st.leaderboard || []).slice(0, 3);
     const bestHTML = lb.length
-      ? lb.map((s, i) => `<div class="bs"><i>${i + 1}</i><b>${big(s.diff, 2)}</b><span class="t" title="${esc(absTime(s.t))}">${esc(dayLabel(s.t))}</span></div>`).join("")
+      ? lb.map((s, i) => `<div class="bs"><i>${i + 1}</i><b>${big(s.diff, 2)}</b><span class="t" title="${esc(absTime(s.t))}"><span class="mw-day-full">${esc(dayLabel(s.t))}</span><span class="mw-day-short">${esc(mwDay(s.t))}</span></span></div>`).join("")
       : `<div class="v3-empty">No best shares yet</div>`;
     if ($("#lotBestDesk")) $("#lotBestDesk").innerHTML = bestHTML;
     if ($("#feedBest")) $("#feedBest").innerHTML = bestHTML;
@@ -2801,7 +3025,7 @@ const LOTTO = {
     const renderBlks = (n) => !net.network_on
       ? `<div class="v3-empty">Network data off</div>`
       : bl.length
-        ? bl.slice(0, n).map(b => `<div class="nb"><b>${fmt(b.height)}</b><span class="p">${esc(b.pool || "Unknown")}</span><span class="t" data-rel="${b.time}">${rel(b.time)}</span></div>`).join("")
+        ? bl.slice(0, n).map(b => `<div class="nb"><b>${fmt(b.height)}</b><span class="p" title="${esc(b.pool || "Unknown")}">${esc(b.pool || "Unknown")}</span><span class="t" data-rel="${b.time}">${rel(b.time)}</span></div>`).join("")
         : `<div class="v3-empty">Waiting for blocks…</div>`;
     if ($("#lotBlkDesk")) $("#lotBlkDesk").innerHTML = renderBlks(4);
     if ($("#feedBlk")) $("#feedBlk").innerHTML = renderBlks(5);
@@ -3536,4 +3760,46 @@ function decorateSheetVO() {
   $$("button, input, select", sh).forEach(b => { if (b.id !== "shX") { b.disabled = true; b.tabIndex = -1; } });
 }
 
+
+function mwDay(t) {
+  const full = dayLabel(t);
+  if (full === "Today" || full === "Yesterday") return full;
+  return new Date(t * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+let mwFitFrame = 0;
+function mwScheduleFit() {
+  cancelAnimationFrame(mwFitFrame);
+  mwFitFrame = requestAnimationFrame(mwFitKPIs);
+}
+window.addEventListener("resize", mwScheduleFit);
+if (document.fonts) document.fonts.ready.then(mwScheduleFit);
+const mwOriginalVitals = DASH.updateVitals;
+DASH.updateVitals = function () {
+  const result = mwOriginalVitals.apply(this, arguments);
+  mwScheduleFit();
+  return result;
+};
+
+const mwOriginalPaintGuess = MINING.paintGuess;
+MINING.paintGuess = function () {
+  const result = mwOriginalPaintGuess.apply(this, arguments);
+  const el = $("#guessSub");
+  if (el) {
+    const text = el.textContent;
+    const at = text.indexOf(" · ");
+    if (at >= 0) {
+      const rest = text.slice(at + 3).replace(/ /g, "\u00a0");
+      el.textContent = text.slice(0, at) + " · " + rest;
+    }
+    el.title = text;
+  }
+  return result;
+};
+
+const mwOriginalLotto = LOTTO.update;
+LOTTO.update = function () {
+  const result = mwOriginalLotto.apply(this, arguments);
+  document.querySelectorAll("#lotGrid .lv[title]").forEach(el => el.setAttribute("aria-label", el.title));
+  return result;
+};
 })();
