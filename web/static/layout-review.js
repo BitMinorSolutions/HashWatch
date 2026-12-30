@@ -797,8 +797,8 @@
 
     const est = s.estDays > 0;
     const exactHashes = s.lifetimeHashesVal > 0 ? Math.round(s.lifetimeHashesVal).toLocaleString("en-US") : "0";
-    const lifeTip = "Lifetime shares = " + exactHashes + " lifetime hashes ÷ (8,192 × 2³²). " +
-      "This converts all lifetime work into shares at today's share size (8,192), because earlier pools used smaller shares." +
+    const lifeTip = "This miner's lifetime shares = this miner's lifetime hashes (" + exactHashes + ") ÷ (8,192 × 2³²). " +
+      "This converts this miner's lifetime work into shares at today's share size (8,192), because earlier pools used smaller shares." +
       (est ? " Miners kept hashing while HashWatch was offline (Dec 4–14 and Dec 19–26). Those " +
       s.estDays + " days are estimated from the average hashrate, and that estimate is included in both numbers." : "");
     const lifeVal = s.lifetimeHashesVal > 0 ? ((est ? "≈" : "") + lifetimeHashes(s.lifetimeHashesVal) + " hashes") : "—";
@@ -822,7 +822,7 @@
           '<div class="lr-row-v' + paceState.cls + '">' + paceState.txt + '</div>' +
         '</div>' +
         '<div class="lr-row" tabindex="0" data-lr-tip="' + escHtml(lifeTip) + '">' +
-          '<div class="lr-row-l"><span class="lr-row-k">Lifetime</span><span class="lr-row-s">' + lifeSub + '</span></div>' +
+          '<div class="lr-row-l"><span class="lr-row-k">This miner\'s lifetime</span><span class="lr-row-s">' + lifeSub + '</span></div>' +
           '<div class="lr-row-v">' + escHtml(lifeVal) + '</div>' +
         '</div>';
     }
