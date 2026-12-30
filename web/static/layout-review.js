@@ -770,10 +770,8 @@ function fromLch(v){
     const limit = raw != null && raw !== "" && Number.isFinite(Number(raw)) && Number(raw) > 0 ? Number(raw) : null;
     const block = document.getElementById("lrChipsBlock");
     const bars = block && block.querySelector(".cbars");
-    const foot = document.querySelector("#secHealth > .lr-cfoot");
-    let legend = document.getElementById("lrHeatLegend");
     if (!bars || s.off) {
-      if (legend) legend.remove();
+      renderHeatLegend(block, bars, limit, true);
       return;
     }
     [...bars.querySelectorAll(".cb")].forEach((cb, i) => {
@@ -828,40 +826,201 @@ function fromLch(v){
     });
     bars.dataset.heat = "1";
 
-    if (foot && limit != null) {
-      if (!legend) {
-        legend = document.createElement("span");
-        legend.id = "lrHeatLegend";
-        legend.className = "heat-legend";
-        foot.insertBefore(legend, foot.querySelector(".lr-det-btn"));
-      }
-      const gradient = [];
-      for (let i = 0; i <= 40; i++) gradient.push(heatColor(limit - 40 + i, limit).bar + " " + (i / 40 * 100).toFixed(1) + "%");
-      const lo = toUnit(limit - 40), hi = toUnit(limit);
-      const html = '<span>' + lo + '</span><i style="background:linear-gradient(90deg,' + gradient.join(",") + ')"></i><span>' + hi + unitStr() + '</span>';
-      if (legend.innerHTML !== html) legend.innerHTML = html;
-      legend.title = "Chip temperature: " + lo + unitStr() + " to " + hi + unitStr() + ". Horizontal ticks mark the limit.";
-      legend.setAttribute("aria-label", legend.title);
-      fitHeatLegend();
-    } else if (legend) legend.remove();
+    renderHeatLegend(block, bars, limit, false);
   }
+
+  /* Chip heat legend: dedicated row directly below the per-chip bars. */
+  function closeHeatKey(restoreFocus) {
+    const pop = document.getElementById("lrHeatKey");
+    const btn = document.getElementById("lrHeatInfo");
+    if (pop) pop.hidden = true;
+    if (btn) {
+      btn.setAttribute("aria-expanded", "false");
+      if (restoreFocus) btn.focus({ preventScroll: true });
+    }
+  }
+  function positionHeatKey() {
+    const pop = document.getElementById("lrHeatKey");
+    const btn = document.getElementById("lrHeatInfo");
+    if (!pop || pop.hidden || !btn) return;
+    const r = btn.getBoundingClientRect();
+    const w = pop.offsetWidth, h = pop.offsetHeight;
+    const left = Math.max(12, Math.min(window.innerWidth - w - 12, r.right - w));
+    let top = r.bottom + 6;
+    if (top + h > window.innerHeight - 12) top = r.top - h - 6;
+    top = Math.max(12, Math.min(top, window.innerHeight - h - 12));
+    pop.style.left = Math.round(left) + "px";
+    pop.style.top = Math.round(top) + "px";
+  }
+  function openHeatKey() {
+    const pop = document.getElementById("lrHeatKey");
+    const btn = document.getElementById("lrHeatInfo");
+    if (!pop || !btn) return;
+    if (typeof hideTip === "function") hideTip();
+    if (typeof hidePop === "function") hidePop();
+    pop.hidden = false;
+    btn.setAttribute("aria-expanded", "true");
+    positionHeatKey();
+  }
+  let heatKeyWired = false;
+  function wireHeatKey() {
+    if (heatKeyWired) return;
+    heatKeyWired = true;
+    document.addEventListener("click", e => {
+      const btn = e.target.closest && e.target.closest("#lrHeatInfo");
+      const pop = document.getElementById("lrHeatKey");
+      if (btn) {
+        if (pop && !pop.hidden) closeHeatKey(false);
+        else openHeatKey();
+      } else if (e.target.closest && e.target.closest("#lrHeatKeyClose")) {
+        closeHeatKey(true);
+      } else if (pop && !pop.hidden && !pop.contains(e.target)) {
+        closeHeatKey(false);
+      }
+    });
+    document.addEventListener("keydown", e => {
+      const pop = document.getElementById("lrHeatKey");
+      if (e.key === "Escape" && pop && !pop.hidden) {
+        e.stopPropagation();
+        closeHeatKey(true);
+      }
+    });
+    window.addEventListener("scroll", positionHeatKey, true);
+    window.addEventListener("resize", positionHeatKey);
+  }
+
+  function renderHeatLegend(block, bars, limit, off) {
+    let legend = document.getElementById("lrHeatLegend");
+    let pop = document.getElementById("lrHeatKey");
+    if (!bars || off) {
+      if (legend) legend.remove();
+      if (pop) pop.remove();
+      return;
+    }
+    const wrap = bars.parentElement;
+    if (!legend || legend.parentElement !== wrap || !legend.classList.contains("heat-key-row")) {
+      if (legend) legend.remove();
+      legend = document.createElement("div");
+      legend.id = "lrHeatLegend";
+      legend.className = "heat-key-row";
+      wrap.insertBefore(legend, bars.nextSibling);
+    }
+    if (!pop) {
+      pop = document.createElement("div");
+      pop.id = "lrHeatKey";
+      pop.className = "heat-key-pop";
+      pop.hidden = true;
+      pop.setAttribute("role", "dialog");
+      pop.setAttribute("aria-labelledby", "lrHeatKeyTitle");
+      document.body.appendChild(pop);
+    }
+    wireHeatKey();
+
+    const T = c => toUnit(c) + unitStr();
+    const N = c => toUnit(c);
+    const grad = [];
+    if (limit != null) {
+      for (let i = 0; i <= 40; i++) {
+        grad.push(heatColor(limit - 40 + i, limit).bar + " " + (i * 2.5).toFixed(1) + "%");
+      }
+    }
+    const gradient = limit != null ? "linear-gradient(90deg," + grad.join(",") + ")" : "#1b1f25";
+    const red = limit != null ? heatColor(limit, limit) : { bar: "#f06363", text: "#f06363" };
+    const normal = limit != null ? heatColor(limit - 25, limit) : red;
+    const near = limit != null ? heatColor(limit - 5, limit) : red;
+    const ring = limit != null ? fromLch([Math.min(.94, oklch(normal.bar)[0] + .10), oklch(normal.bar)[1] * .55, oklch(normal.bar)[2]]) : "#e5e7eb";
+    const opened = !pop.hidden;
+    const info = '<button type="button" id="lrHeatInfo" class="heat-info" aria-label="Explain chip temperature colors" aria-haspopup="dialog" aria-expanded="' + opened + '" aria-controls="lrHeatKey"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><path d="M8 7.2v4"/><circle cx="8" cy="4.8" r=".6" fill="currentColor" stroke="none"/></svg></button>';
+
+    let html;
+    if (limit == null) {
+      html = '<div class="heat-key-main"><div class="heat-key-bar" style="background:#1b1f25"></div><div class="heat-key-unavailable">Temperature limit unavailable</div></div>' + info;
+    } else {
+      html =
+        '<div class="heat-key-main" role="img" aria-label="' + escHtml("Chip heat scale from " + T(limit - 40) + " to " + T(limit) + ". Cool below " + T(limit - 30) + "; Normal " + T(limit - 30) + " to below " + T(limit - 12) + "; Warm " + T(limit - 12) + " to below " + T(limit) + "; Limit " + T(limit) + " and above.") + '">' +
+          '<span class="heat-edge heat-edge-low">' + escHtml(T(limit - 40)) + '</span>' +
+          '<div class="heat-key-scale">' +
+            '<div class="heat-key-bar" style="background:' + gradient + '"><span class="heat-key-tick"></span></div>' +
+            '<div class="heat-key-zones">' +
+              '<span class="heat-zone heat-z-cool">Cool</span>' +
+              '<span class="heat-zone heat-z-normal">Normal</span>' +
+              '<span class="heat-zone heat-z-warm">Warm</span>' +
+              '<span class="heat-zone heat-z-limit" style="color:' + red.text + '">Limit</span>' +
+            '</div>' +
+          '</div>' +
+          '<span class="heat-edge heat-edge-high">' + escHtml(T(limit)) + '</span>' +
+        '</div>' + info;
+    }
+    const key = html + "|" + (limit == null ? "none" : limit) + "|" + unitBare();
+    if (legend._heatKey !== key) {
+      const hadFocus = document.activeElement && document.activeElement.id === "lrHeatInfo";
+      legend.innerHTML = html;
+      legend._heatKey = key;
+      if (hadFocus) document.getElementById("lrHeatInfo").focus({ preventScroll: true });
+
+      const zone = (cls, name, range, color) =>
+        '<div class="heat-pop-row"><i class="heat-pop-dot" style="background:' + color + '"></i><span class="' + cls + '"' + (name === "Limit" ? ' style="color:' + red.text + '"' : '') + '>' + name + '</span><span class="heat-pop-range">' + escHtml(range) + '</span></div>';
+      let body = '<div class="heat-pop-head"><strong id="lrHeatKeyTitle">Chip temperature</strong><button type="button" id="lrHeatKeyClose" aria-label="Close"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>' +
+        '<p class="heat-pop-intro">Colors follow each chip\'s temperature relative to the miner\'s limit.</p>';
+      if (limit == null) {
+        body += '<p class="heat-pop-intro">The miner has not reported a temperature limit.</p>';
+      } else {
+        body +=
+          '<div class="heat-pop-gradient" style="background:' + gradient + '"></div>' +
+          '<div class="heat-pop-ends"><span>' + escHtml(T(limit - 40)) + '</span><span>' + escHtml(T(limit)) + '</span></div>' +
+          '<div class="heat-pop-zones">' +
+            zone("", "Cool", "Below " + T(limit - 30), heatColor(limit - 35, limit).bar) +
+            zone("", "Normal", N(limit - 30) + "–" + T(limit - 12), normal.bar) +
+            zone("", "Warm", N(limit - 12) + "–" + T(limit), heatColor(limit - 8, limit).bar) +
+            zone("", "Limit", T(limit) + " and above", red.bar) +
+          '</div>' +
+          '<div class="heat-pop-cues">' +
+            '<div class="heat-pop-row"><span class="heat-symbol"><svg viewBox="0 0 10 10" width="8" height="8" aria-hidden="true"><path d="M5 .5 9.8 9.5H.2Z" fill="' + near.text + '"/></svg></span><span>Near limit (within ' + (useF() ? "9" : "5") + unitStr() + ')</span></div>' +
+            '<div class="heat-pop-row"><span class="heat-symbol"><i class="heat-mini over" style="--mini:' + red.bar + '"></i></span><span>Over limit</span></div>' +
+            '<div class="heat-pop-row"><span class="heat-symbol"><i class="heat-mini tick" style="--mini:' + normal.bar + '"><b></b></i></span><span>Limit line (' + escHtml(T(limit)) + ')</span></div>' +
+            '<div class="heat-pop-row"><span class="heat-symbol hottest"><i class="heat-mini hot-mini" style="--mini:' + normal.bar + ';--ring:' + ring + '"></i></span><span>Hottest chip</span></div>' +
+          '</div>';
+      }
+      pop.innerHTML = body;
+    }
+    fitHeatLegend();
+    if (!pop.hidden) positionHeatKey();
+  }
+
   function fitHeatLegend() {
     const legend = document.getElementById("lrHeatLegend");
-    const foot = legend && legend.parentElement;
-    if (!foot) return;
-    legend.hidden = false;
-    const children = [...foot.children].filter(e => getComputedStyle(e).display !== "none");
-    const cs = getComputedStyle(foot);
-    const gap = parseFloat(cs.columnGap) || 0;
-    let needed = gap * (children.length - 1);
-    for (const e of children) {
-      if (e === legend) {
-        for (const part of legend.children) needed += part.tagName === "I" ? 24 : part.getBoundingClientRect().width;
-        needed += 10;
-      } else needed += e.scrollWidth;
+    if (!legend) return;
+    const scale = legend.querySelector(".heat-key-scale");
+    if (!scale) return;
+    legend.classList.remove("no-edges");
+    const zones = [...legend.querySelectorAll(".heat-zone")];
+    const warm = legend.querySelector(".heat-z-warm");
+    const limit = legend.querySelector(".heat-z-limit");
+    zones.forEach(z => { z.style.marginLeft = ""; });
+
+    // Keep labels centered on their zones whenever there is room.
+    // On narrow screens the right-aligned Limit label needs a small shift of Warm.
+    const wr = warm.getBoundingClientRect(), lr = limit.getBoundingClientRect();
+    const overlap = wr.right + 6 - lr.left;
+    const normal = legend.querySelector(".heat-z-normal");
+    const nr = normal.getBoundingClientRect();
+    if (overlap > 0) {
+      if (wr.left - overlap >= nr.right + 6) warm.style.marginLeft = (-overlap) + "px";
+      else {
+        legend.classList.add("no-edges");
+        fitHeatLegendAfterFallback(legend);
+        return;
+      }
     }
-    legend.hidden = needed > foot.clientWidth + .5;
   }
+  function fitHeatLegendAfterFallback(legend) {
+    const warm = legend.querySelector(".heat-z-warm");
+    const limit = legend.querySelector(".heat-z-limit");
+    const wr = warm.getBoundingClientRect(), lr = limit.getBoundingClientRect();
+    const overlap = wr.right + 6 - lr.left;
+    if (overlap > 0) warm.style.marginLeft = (-overlap) + "px";
+  }
+
   let heatObserver = null;
   function watchHeat() {
     const block = document.getElementById("lrChipsBlock");
@@ -869,7 +1028,7 @@ function fromLch(v){
     if (!heatObserver) {
       heatObserver = new MutationObserver(() => {
         const bars = block.querySelector(".cbars");
-        if (heatLast && (!bars || bars.dataset.heat !== "1")) renderChipHeat(heatLast);
+        if (heatLast && ((bars && (bars.dataset.heat !== "1" || !document.getElementById("lrHeatLegend"))) || (!bars && document.getElementById("lrHeatLegend")))) renderChipHeat(heatLast);
       });
       window.addEventListener("resize", fitHeatLegend);
     }

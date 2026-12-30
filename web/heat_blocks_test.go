@@ -102,9 +102,47 @@ function make(){
 }
 document.createElement=()=>make();
 const block=make(),bars=make();
-block.querySelector=q=>q==='.cbars'?bars:null;
+block.appendChild(bars);
+block.querySelector=q=>q==='.cbars'&&block.children.includes(bars)?bars:null;
 bars.querySelectorAll=()=>bars.children;
-document.getElementById=id=>id==='lrChipsBlock'?block:null;
+document.body=make();
+const legendListeners={},infoButton=make(),closeButton=make();
+infoButton.id='lrHeatInfo';closeButton.id='lrHeatKeyClose';
+infoButton.getBoundingClientRect=()=>({left:1000,right:1032,top:700,bottom:732});
+infoButton.closest=closeButton.closest=function(q){return q==='#'+this.id?this:null;};
+document.addEventListener=(type,fn)=>{legendListeners[type]=fn;};
+window.addEventListener=()=>{};
+window.innerWidth=1440;window.innerHeight=860;
+const escHtml=s=>String(s),unitBare=()=>fahrenheit?'°F':'°C',useF=()=>fahrenheit;
+function findId(n,id){
+ if(n.id===id)return n;
+ for(const c of n.children){const f=findId(c,id);if(f)return f;}
+ return null;
+}
+document.getElementById=id=>{
+ if(id==='lrChipsBlock')return block;
+ if(id==='lrHeatInfo')return findId(block,'lrHeatLegend')?infoButton:null;
+ if(id==='lrHeatKeyClose')return findId(document.body,'lrHeatKey')?closeButton:null;
+ return findId(block,id)||findId(document.body,id);
+};
+document.createElement=()=>{
+ const e=make();
+ e.classList={add(){},remove(){},contains(k){return e.className.split(' ').includes(k);}};
+ e.insertBefore=(c,ref)=>{
+  const i=ref?e.children.indexOf(ref):-1;
+  c.parentElement=e;e.children.splice(i<0?e.children.length:i,0,c);return c;
+ };
+ Object.defineProperty(e,'nextSibling',{get(){const a=e.parentElement?e.parentElement.children:[];return a[a.indexOf(e)+1]||null;}});
+ e.remove=()=>{if(e.parentElement){const a=e.parentElement.children;a.splice(a.indexOf(e),1);e.parentElement=null;}};
+ e.contains=c=>c===e||e.children.some(x=>x.contains&&x.contains(c));
+ e.offsetWidth=280;e.offsetHeight=400;
+ e.getBoundingClientRect=()=>({left:1000,right:1032,top:700,bottom:732});
+ return e;
+};
+Object.defineProperty(bars,'nextSibling',{get(){return block.children[block.children.indexOf(bars)+1]||null;}});
+block.insertBefore=(c,ref)=>{const i=ref?block.children.indexOf(ref):-1;c.parentElement=block;block.children.splice(i<0?block.children.length:i,0,c);return c;};
+infoButton.focus=closeButton.focus=function(){document.activeElement=this;};
+
 const temps=[60,85,90,92,92];
 for(const c of temps){
  const cb=make(),track=make(),fill=make(),value=make();
@@ -139,6 +177,46 @@ for(const c of bars.children){
  assert.ok(!c.track.querySelector('.heat-limit')&&!c.fill.querySelector('.heat-cap'));
  assert.ok(!c.value.innerHTML.includes('heat-warning'));
 }
+
+fahrenheit=false;
+STATE.live.data.temps={target:90};
+renderChipHeat({off:false,chips:temps});
+const legend=document.getElementById('lrHeatLegend'),pop=document.getElementById('lrHeatKey');
+assert.equal(block.children[block.children.indexOf(bars)+1],legend);
+assert.ok(legend.innerHTML.includes('heat-edge-low">50 °C'));
+assert.ok(legend.innerHTML.includes('heat-edge-high">90 °C'));
+assert.ok(legend.innerHTML.includes('#93d8ff 0.0%'));
+assert.ok(legend.innerHTML.includes('#e65a5b 100.0%'));
+for(const text of ['Below 60 °C','60–78 °C','78–90 °C','90 °C and above','within 5 °C','Over limit','Limit line (90 °C)','Hottest chip'])
+ assert.ok(pop.innerHTML.includes(text),text);
+const click=id=>legendListeners.click({target:document.getElementById(id)||{closest:()=>null}});
+click('lrHeatInfo');
+assert.equal(pop.hidden,false);
+assert.equal(parseInt(pop.style.top),294);
+fahrenheit=true;
+renderChipHeat({off:false,chips:temps});
+assert.equal(pop.hidden,false);
+for(const text of ['122 °F','194 °F','Below 140 °F','140–172 °F','172–194 °F','194 °F and above','within 9 °F'])
+ assert.ok(pop.innerHTML.includes(text),text);
+legendListeners.keydown({key:'Escape',stopPropagation(){}});
+assert.equal(pop.hidden,true);
+assert.equal(document.activeElement,infoButton);
+click('lrHeatInfo');click('lrHeatKeyClose');assert.equal(pop.hidden,true);
+click('lrHeatInfo');click('outside');assert.equal(pop.hidden,true);
+STATE.live.data.temps={target:80};
+fahrenheit=false;
+renderChipHeat({off:false,chips:temps});
+assert.ok(legend.innerHTML.includes('heat-edge-low">40 °C'));
+STATE.live.data.temps={};
+renderChipHeat({off:false,chips:temps});
+assert.ok(legend.innerHTML.includes('Temperature limit unavailable'));
+assert.ok(!legend.innerHTML.includes('linear-gradient'));
+renderChipHeat({off:true,chips:temps});
+assert.equal(document.getElementById('lrHeatLegend'),null);
+assert.equal(document.getElementById('lrHeatKey'),null);
+bars.remove();
+renderChipHeat({off:false,chips:[]});
+assert.equal(document.getElementById('lrHeatLegend'),null);
 `
 	test := pre + extract("  function readLiveSnapshot()", "  function updateHero(s)") + "\n" +
 		extract("  /* Chip heat scale.", "  function updateHealth(s)") + "\n" +

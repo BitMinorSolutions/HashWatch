@@ -1849,7 +1849,16 @@ const DASH = {
           return `rgb(${a.map((x, i) => Math.round(x + (b[i] - x) * f)).join(",")})`;
         };
         const bars = temps.map((v, i) => `<div class="cb${i === hot ? " hot" : ""}${i === hot && v >= tgt ? " over" : ""}"><div class="cbt">${i === hot ? '<i class="hd"></i>' : ""}<b style="height:${(34 + ((v - bLo) / (bHi - bLo)) * 62).toFixed(1)}%;background:${barCol(v)}"></b></div><span class="cv">${Math.round(v)}</span><span class="ci">${i + 1}</span></div>`).join("");
+        const previousLegend = cw.querySelector("#lrHeatLegend");
+        const restoreLegendFocus = !!previousLegend && previousLegend.contains(document.activeElement);
         cw.innerHTML = `<div class="chead"><span>Chips</span><span>hottest · chip ${hot + 1}</span></div><div class="cbars" style="grid-template-columns:repeat(${temps.length},minmax(0,1fr))">${bars}</div><div class="csum"><span>Min <b>${Math.round(cmin)}°</b></span><span>Avg <b>${cavg.toFixed(1)}°</b></span><span>Max <b>${Math.round(cmax)}°</b></span><span>Spread <b>${Math.round(cmax - cmin)}°</b></span></div>`;
+        if (previousLegend) {
+          cw.querySelector(".cbars").after(previousLegend);
+          if (restoreLegendFocus) {
+            const info = previousLegend.querySelector("#lrHeatInfo");
+            if (info) info.focus({ preventScroll: true });
+          }
+        }
       }
     }
     if ($("#thermFoot")) {
